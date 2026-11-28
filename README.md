@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**ESP32-only firmware v2.2.1.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests. Validation on a physical heater is pending.
+**ESP32-only firmware v2.3.0.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests. Validation on a physical heater is pending.
 
 ![The three page styles](docs/images/page_styles.png)
 
@@ -84,7 +84,7 @@ Use one **10 kΩ** pull-up from **LV1 to 3V3** and one from **HV1 to regulated 5
 1. Wire the dev-board build as shown above, or follow the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md).
 2. Install **ESP32 by Espressif Systems 3.3.11** in Arduino Boards Manager. Install **NimBLE-Arduino 2.5.2**, the **Adafruit DHT sensor library**, and **Adafruit Unified Sensor** in Library Manager. Select **ESP32 Dev Module** with **4 MB flash**. The sketch's [partition table](firmware/heater_web_esp32/partitions.csv) provides two 1600 KiB OTA slots and 768 KiB for LittleFS.
 3. Upload `firmware/heater_web_esp32/heater_web_esp32.ino` by USB. Upgrading from the default or v2.2.0 Minimal SPIFFS layout requires a USB upload of the new partition table. Export any logs you want to keep, or back up LittleFS and rebuild its image for the new partition size to migrate existing files. Upgrading a board that already uses the included partition table can be done over Wi-Fi.
-4. With home Wi-Fi settings blank, connect to the **HeaterCtl** hotspot with password `heater123` and open `http://192.168.4.1`. Configure home Wi-Fi and change the hotspot name and password using Bluetooth. You can also set optional home Wi-Fi defaults in the sketch before building.
+4. With home Wi-Fi settings blank, connect to the **HeaterCtl** hotspot with password `heater123` and open `http://192.168.4.1`. Open the **Settings** cog next to **Diesel Heater** to configure the network over the hotspot or a paired Bluetooth dashboard. You can also set optional home Wi-Fi defaults in the sketch before building.
 
 After connecting to home Wi-Fi, open `http://heater.local` or the IP printed by Serial Monitor at **115200 baud**. The hotspot is available as a fallback when the home network is unavailable. OTA updates work after the first upload with the new partition layout.
 
@@ -96,15 +96,31 @@ ESP32 core 3.3.11 and NimBLE-Arduino 2.5.2 were used for the Bluetooth build. Co
 2. Choose **Connect over Bluetooth**, select **HeaterCtl BLE**, and enter the pairing code printed by the ESP32 in USB Serial Monitor at **115200 baud** if prompted.
 3. Use the dashboard directly or open **Wi‑Fi and hotspot settings**. Home Wi-Fi must be 2.4 GHz. The ESP32 stores the settings across restarts. Clear the home network name to use the hotspot. Leaving a password field blank keeps the saved password for the same network, and the **Open network** checkbox sets up a password-free home network.
 
-The page that starts the Bluetooth connection uses HTTPS or localhost. After pairing, dashboard files, controls, settings, and logs travel directly between the browser and ESP32 over BLE. The Wi-Fi connection can stay active while you use Bluetooth. Mobile browsers without Web Bluetooth support can use the Wi-Fi dashboard. [Chrome Web Bluetooth requirements](https://developer.chrome.com/docs/capabilities/bluetooth)
+The page that starts the Bluetooth connection uses HTTPS or localhost. After pairing, dashboard files, controls, settings, and logs travel directly between the browser and ESP32 over BLE. The Wi-Fi connection can stay active while you use Bluetooth. Look for **HeaterCtl BLE** in the browser picker. Use the Wi-Fi or hotspot dashboard if the browser does not provide Web Bluetooth. [Chrome Web Bluetooth requirements](https://developer.chrome.com/docs/capabilities/bluetooth)
+
+On iPhone, the system Bluetooth list is not a discovery test for this custom BLE service. A native BLE scanner can check whether the board is advertising. Safari does not provide Web Bluetooth for this dashboard. Open `http://heater.local` on the heater's Wi-Fi network, or join the heater's hotspot and open `http://192.168.4.1`. [Apple Core Bluetooth documentation](https://developer.apple.com/documentation/corebluetooth) · [WebKit Web Bluetooth status](https://bugs.webkit.org/show_bug.cgi?id=238049)
+
+### Dashboard settings
+
+The header shows the connection for the current dashboard session (**Bluetooth**, **Hotspot**, or **Wi-Fi**). Use the cog next to **Diesel Heater** for these settings.
+
+- **Network** scans nearby 2.4 GHz networks and lets you choose one, enter a password, or join an open network. It reports the connected SSID and signal strength in dBm. You can also rename the fallback hotspot and set a new password. Leave its password field blank to keep the saved password. Changing a network can disconnect the current session. Reconnect through the new network, the fallback hotspot, or Bluetooth.
+- **Date & Time** syncs from the phone when the ESP32 clock is unset, including on an offline hotspot or Bluetooth session. Use **Sync from phone** for a manual sync. **Use phone timezone** fills the timezone field for the next sync. The saved IANA timezone controls local-day history and follows the rules bundled with the firmware. NTP continues on home Wi-Fi. After a power loss, an offline ESP32 needs a fresh sync before it has valid wall-clock time.
+- **Controller type** selects the verified **Standard BlueWire** protocol or **Listen-only (unknown controller)**. Restart after changing the type. Listen-only keeps the data pin in input mode and allows observations from the LCD and heater without transmitting. A controller with different commands needs a verified protocol definition before the app can control it.
 
 ### Download logs
 
-Select **Download logs** on the dashboard or History page. The text file includes the recent heater events and the controller’s diagnostic log. The button works over Wi-Fi and Bluetooth.
+**Download logs** exports recent events and diagnostics over Wi-Fi or Bluetooth. **History → Heater log** sets the persistent log level and retention limit. Open History through Wi-Fi or the hotspot to download the full TSV.
 
-On the Wi-Fi dashboard, open **History → Heater log** to download the persistent TSV and set a storage limit of **64, 128, 256, or 512 KiB** (default **256 KiB**). The controller records status changes, chamber readings, raw status words, decoded fault codes, and dashboard events, with additional samples about every 15 seconds during running, cooldown, and faults. Turn on chamber polling for regular readings. Uptime is always included, and UTC is included when the clock is synced.
+| Level | Contents |
+| --- | --- |
+| Events | Commands and acknowledgments, phase and link changes, alerts, and faults |
+| Telemetry (default) | Events plus chamber temperatures, equipment flags, heat level, standby voltage, and periodic status |
+| Debug | Telemetry plus each complete PWM frame accepted by the receiver and each ESP32 transmission, including repeats and unrecognized hexadecimal codes |
 
-The log and limit survive restarts. The logger rotates two files in LittleFS and replaces the oldest file when needed. Lowering the limit removes older entries immediately.
+Debug records distinguish LCD requests, heater frames and ESP32 transmissions. The export reports discarded decoder frames or queue overflows when detected. Use Debug and Listen-only together to observe an unfamiliar LCD/heater pair without ESP32 commands on the wire. A temperature measured privately by the LCD can only be recovered if the LCD or heater actually sends it over the bus.
+
+Storage limits are **64, 128, 256, or 512 KiB** (default **256 KiB**). The oldest data rotates out automatically. Reducing the limit trims older entries immediately. The TSV includes UTC seconds, monotonic uptime within the current boot, and a local time column rendered in the heater's selected timezone at export. Unsynced rows retain their uptime and have no wall-clock timestamp. Use the time-sync event's UTC and uptime to correlate earlier rows from the same boot.
 
 ## The chamber temperature
 
@@ -122,7 +138,11 @@ The pages use a small JSON API you can use too:
 | `GET /api/history` | last hour of chamber °C, one point per 15 s, plus a state letter per point |
 | `GET /api/heater-log` | Download the persistent heater log as TSV over Wi-Fi |
 | `GET /api/heater-log/settings` | Current storage limit and bytes used |
-| `POST /api/heater-log/settings` | Set the form field `limitKiB` to 64, 128, 256, or 512 |
+| `POST /api/heater-log/settings` | Set `limitKiB` (64, 128, 256, or 512) and/or `level` (`events`, `telemetry`, or `debug`) |
+| `GET /api/network`, `POST /api/network` | Connection details and saved Wi-Fi and hotspot settings |
+| `POST /api/network/scan`, `GET /api/network/scan` | Start a scan and fetch its result |
+| `GET /api/time`, `POST /api/time` | Read the clock or sync with `epoch` (UTC seconds) and optional `zone` (IANA timezone) |
+| `GET /api/controller`, `POST /api/controller` | Read or select `type=standard\|monitor` |
 | `GET /api/cmd?c=on\|off\|up\|down` | send a command |
 | `GET /api/cmd?c=level&n=1..6` | step to a level |
 | `GET /api/cmd?c=chamber&n=0..60` | chamber poll interval in seconds (0 = off) |
@@ -131,6 +151,8 @@ The pages use a small JSON API you can use too:
 | `GET /api/keep?...` | answer the "keep it running?" prompt |
 | `GET /api/hist?...` | history data behind `/history` |
 | `GET /diag` | the black box log |
+
+On HTTP, network, clock, scan and controller POST requests use the `X-Heater-Settings: 1` header and form-encoded fields. The paired Bluetooth dashboard sends the same settings over its existing connection.
 
 ## Light show
 
@@ -143,6 +165,8 @@ firmware/heater_bridge_nano/   Original Nano bus bridge, kept for reference and 
 firmware/heater_web_esp32/     ESP32 blue-wire and web controller
     bluewire.cpp / bluewire*.h                  GPIO capture, RMT transmission and bus scheduling
     thermostat.h / safety.h / chamber_guard.h   auto modes, master shut-off, chamber floor
+    heater_log.h                              event, telemetry and raw PWM trace storage
+    clock_config.h / time_zones.h              clock sync and IANA timezone rules
     histlog.h / diag.h / dht22.h                history on LittleFS, black box, room sensor
     web_*.h                                     generated pages (don't edit - see web_src)
     led_show.h                                  the LED engine

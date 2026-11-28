@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Shed Heater</title>
+<title>Diesel Heater</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -176,8 +176,8 @@ function draw(j,d){
  var m=!d.action?(d.cool?['#1c2a38','#8fd3ff']:d.fault||d.dead?['#3d0b0e','#ff8a8a']:['#1c232d','#8b96a3']):
   d.off?['#1f8a4c','#fff']:d.run?['#b3261e','#fff']:['#8a5a00','#fff'];
  var mb=$('main');mb.disabled=!d.action;mb.style.background=m[0];mb.style.color=m[1];$('mainTxt').textContent=d.actionText;
- var ks=$('lvl').children;for(var i=0;i<ks.length;i++)ks[i].className=d.run&&d.level==i+1?'sel':'';
+ var ks=$('lvl').children;for(var i=0;i<ks.length;i++){ks[i].disabled=!!j.monitorOnly;ks[i].className=d.run&&d.level==i+1?'sel':'';}
 }
 </script>
-<script src="/core.js?v=220"></script>
+<script src="/core.js?v=230"></script>
 </body></html>

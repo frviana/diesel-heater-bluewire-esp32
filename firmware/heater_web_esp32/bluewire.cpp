@@ -1,5 +1,6 @@
 #include "bluewire.h"
 #include "bluewire_rx.h"
+#include <atomic>
 
 #include <driver/gpio.h>
 #include <driver/rmt_tx.h>
@@ -24,6 +25,11 @@ struct Command {
 QueueHandle_t commands;
 QueueHandle_t status;
 QueueHandle_t events;
+QueueHandle_t traceFrames;
+std::atomic<bool> traceEnabled{false};
+std::atomic<uint32_t> droppedTraceFrames{0};
+bool monitorOnly = false;
+uint8_t outgoingByte;
 rmt_channel_handle_t txChannel;
 rmt_encoder_handle_t txEncoder;
 rmt_symbol_word_t txSymbols[9];
@@ -62,9 +68,16 @@ bool IRAM_ATTR onTxDone(rmt_channel_handle_t, const rmt_tx_done_event_data_t *, 
     portENTER_CRITICAL_ISR(&rxLock);
     rx.lastEdge = esp_timer_get_time();
     rx.high = gpio_ll_get_level(&GPIO, busPin);
+    const uint8_t code = outgoingByte;
     sending = false;
     portEXIT_CRITICAL_ISR(&rxLock);
-    return false;
+    BaseType_t wake = pdFALSE;
+    if (traceEnabled.load(std::memory_order_relaxed)) {
+        const TraceFrame entry{static_cast<uint32_t>(esp_timer_get_time() / 1000), code, FrameDirection::ControllerTx};
+        if (xQueueSendFromISR(traceFrames, &entry, &wake) != pdTRUE)
+            droppedTraceFrames.fetch_add(1, std::memory_order_relaxed);
+    }
+    return wake == pdTRUE;
 }
 
 Frame takeFrame() {
@@ -73,6 +86,12 @@ Frame takeFrame() {
     const Frame frame = rx.pending;
     rx.pending.bits = 0;
     portEXIT_CRITICAL(&rxLock);
+    if (frame.bits && traceEnabled.load(std::memory_order_relaxed)) {
+        const auto direction = frame.bits == 8 ? FrameDirection::DisplayRx : FrameDirection::HeaterRx;
+        const TraceFrame entry{millis(), frame.word, direction};
+        if (xQueueSend(traceFrames, &entry, 0) != pdTRUE)
+            droppedTraceFrames.fetch_add(1, std::memory_order_relaxed);
+    }
     return frame;
 }
 
@@ -89,12 +108,15 @@ bool takeCommand(char (&text)[24]) {
 }
 
 bool sendFrame(uint8_t byte) {
-    if (txFailed) return false;
+    if (txFailed || monitorOnly) return false;
     portENTER_CRITICAL(&rxLock);
     const bool quiet = !sending && rx.high && !rx.active && !rx.pending.bits &&
                        static_cast<uint32_t>(micros() - rx.lastEdge) >= FRAME_GAP_US &&
                        gpio_ll_get_level(&GPIO, busPin);
-    if (quiet) sending = true;
+    if (quiet) {
+        outgoingByte = byte;
+        sending = true;
+    }
     portEXIT_CRITICAL(&rxLock);
     if (!quiet) return false;
 
@@ -139,31 +161,36 @@ bool initializeBus() {
     gpio.pin_bit_mask = 1ULL << DATA_PIN;
     gpio.mode = GPIO_MODE_INPUT;
     if (gpio_config(&gpio) != ESP_OK) return false;
-    gpio_set_level(busPin, 1);
-    if (gpio_set_direction(busPin, GPIO_MODE_INPUT_OUTPUT_OD) != ESP_OK) return false;
+    bool enabled = false;
+    if (!monitorOnly) {
+        gpio_set_level(busPin, 1);
+        if (gpio_set_direction(busPin, GPIO_MODE_INPUT_OUTPUT_OD) != ESP_OK) return false;
 
-    rmt_tx_channel_config_t tx{};
-    tx.gpio_num = busPin;
-    tx.clk_src = RMT_CLK_SRC_DEFAULT;
-    tx.resolution_hz = 1000000;
-    tx.mem_block_symbols = 64;
-    tx.trans_queue_depth = 1;
-    tx.flags.invert_out = true;
-    tx.flags.io_loop_back = true;
-    tx.flags.io_od_mode = true;
-    if (rmt_new_tx_channel(&tx, &txChannel) != ESP_OK) {
-        gpio_set_direction(busPin, GPIO_MODE_INPUT);
-        return false;
+        rmt_tx_channel_config_t tx{};
+        tx.gpio_num = busPin;
+        tx.clk_src = RMT_CLK_SRC_DEFAULT;
+        tx.resolution_hz = 1000000;
+        tx.mem_block_symbols = 64;
+        tx.trans_queue_depth = 1;
+        tx.flags.invert_out = true;
+        tx.flags.io_loop_back = true;
+        tx.flags.io_od_mode = true;
+        if (rmt_new_tx_channel(&tx, &txChannel) != ESP_OK) {
+            gpio_set_direction(busPin, GPIO_MODE_INPUT);
+            return false;
+        }
+
+        rmt_copy_encoder_config_t copy{};
+        rmt_tx_event_callbacks_t callbacks{};
+        callbacks.on_trans_done = onTxDone;
+        if (rmt_new_copy_encoder(&copy, &txEncoder) == ESP_OK &&
+            rmt_tx_register_event_callbacks(txChannel, &callbacks, nullptr) == ESP_OK &&
+            rmt_enable(txChannel) == ESP_OK) {
+            enabled = true;
+        }
     }
 
-    rmt_copy_encoder_config_t copy{};
-    rmt_tx_event_callbacks_t callbacks{};
-    callbacks.on_trans_done = onTxDone;
-    bool enabled = false;
-    if (rmt_new_copy_encoder(&copy, &txEncoder) == ESP_OK &&
-        rmt_tx_register_event_callbacks(txChannel, &callbacks, nullptr) == ESP_OK &&
-        rmt_enable(txChannel) == ESP_OK) {
-        enabled = true;
+    if (enabled || monitorOnly) {
         const esp_err_t service = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
         rx.lastEdge = micros();
         rx.high = gpio_get_level(busPin);
@@ -174,7 +201,7 @@ bool initializeBus() {
 
     if (enabled) rmt_disable(txChannel);
     if (txEncoder) rmt_del_encoder(txEncoder);
-    rmt_del_channel(txChannel);
+    if (txChannel) rmt_del_channel(txChannel);
     gpio_set_direction(busPin, GPIO_MODE_INPUT);
     return false;
 }
@@ -196,7 +223,10 @@ void busTask(void *arg) {
 }
 }
 
-bool begin(int pollSeconds) {
+bool begin(int pollSeconds, bool listenOnly, bool trace) {
+    monitorOnly = listenOnly;
+    traceFrames = xQueueCreate(96, sizeof(TraceFrame));
+    setTrace(trace);
     commands = xQueueCreate(8, sizeof(Command));
     status = xQueueCreate(1, sizeof(Line));
     events = xQueueCreate(24, sizeof(Line));
@@ -204,13 +234,16 @@ bool begin(int pollSeconds) {
     // Keep GPIO edge interrupts off the Arduino loop core. The DHT22
     // library disables interrupts on its core while reading the sensor.
     const BaseType_t core = portNUM_PROCESSORS > 1 ? 1 - xPortGetCoreID() : 0;
-    if (commands && status && events && startup.done &&
+    if (commands && status && events && traceFrames && startup.done &&
         xTaskCreatePinnedToCore(busTask, "bluewire", 4096, &startup, 3, nullptr, core) == pdPASS) {
         xSemaphoreTake(startup.done, portMAX_DELAY);
     }
     if (startup.done) vSemaphoreDelete(startup.done);
     if (startup.ok) return true;
 
+    if (traceFrames) vQueueDelete(traceFrames);
+    traceFrames = nullptr;
+    setTrace(false);
     if (commands) vQueueDelete(commands);
     if (status) vQueueDelete(status);
     if (events) vQueueDelete(events);
@@ -220,6 +253,7 @@ bool begin(int pollSeconds) {
 
 bool command(const String &text) {
     Command cmd{};
+    if (monitorOnly && !text.startsWith("CHAMBER ")) return false;
     if (!commands || text.isEmpty() || text.length() >= sizeof(cmd.text)) return false;
     text.toCharArray(cmd.text, sizeof(cmd.text));
     cmd.queuedMs = millis();
@@ -232,6 +266,18 @@ bool readStatus(char (&line)[120]) {
 
 bool readEvent(char (&line)[120]) {
     return events && xQueueReceive(events, line, 0) == pdTRUE;
+}
+
+void setTrace(bool enabled) {
+    traceEnabled.store(traceFrames && enabled, std::memory_order_relaxed);
+}
+
+bool readTrace(TraceFrame &frame) {
+    return traceFrames && xQueueReceive(traceFrames, &frame, 0) == pdTRUE;
+}
+
+uint32_t traceDrops() {
+    return droppedTraceFrames.load(std::memory_order_relaxed);
 }
 
 uint32_t badFrames() {

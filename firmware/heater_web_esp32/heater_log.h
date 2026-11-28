@@ -9,8 +9,15 @@ constexpr uint16_t HEATER_LOG_LIMITS_KIB[] = {64, 128, 256, 512};
 constexpr unsigned long HEATER_LOG_SAMPLE_MS = 15000;
 uint16_t heaterLogLimitKiB = HEATER_LOG_DEFAULT_KIB;
 bool heaterLogHadStatus = false;
+enum class HeaterLogLevel : uint8_t { Events, Telemetry, Debug };
+static HeaterLogLevel heaterLogLevel = HeaterLogLevel::Telemetry;
+static bool heaterLogLevelChanged = false;
+static constexpr const char *HEATER_LOG_LEVEL_NAMES[] = {"events", "telemetry", "debug"};
+static constexpr const char *EMPTY_STATUS_FIELDS = "\t\t\t\t\t\t\t\t\t\t\t\t\t";
 
 void loadHeaterLogLimit() {
+    const auto savedLevel = prefs.getUChar("logLevel", 1);
+    if (savedLevel <= 2) heaterLogLevel = static_cast<HeaterLogLevel>(savedLevel);
     const uint16_t saved = prefs.getUShort("logKiB", HEATER_LOG_DEFAULT_KIB);
     for (uint16_t limit : HEATER_LOG_LIMITS_KIB) {
         if (saved == limit) heaterLogLimitKiB = limit;
@@ -61,12 +68,15 @@ bool trimHeaterLog(uint16_t limitKiB) {
     return trimHeaterLogFile(HEATER_LOG, fileLimit);
 }
 
-bool appendHeaterLog(const char *type, const String &fields) {
+bool appendHeaterLog(const char *type, const String &fields, uint32_t uptime = millis()) {
     if (!histFs) return false;
     String row;
     row.reserve(fields.length() + 40);
-    if (clockOk()) row += String(static_cast<unsigned long>(time(nullptr)));
-    row += '\t'; row += millis();
+    if (clockOk()) {
+        const uint32_t pendingMs = millis() - uptime;
+        row += String(static_cast<unsigned long>(time(nullptr) - pendingMs / 1000));
+    }
+    row += '\t'; row += uptime;
     row += '\t'; row += type;
     row += '\t'; row += fields;
     row += '\n';
@@ -91,44 +101,82 @@ void archiveEvent(const String &event) {
     message.replace('\r', ' ');
     message.replace('\n', ' ');
     // Empty status columns for an event row.
-    String fields = "\t\t\t\t\t\t\t\t\t\t\t\t\t";
+    String fields = EMPTY_STATUS_FIELDS;
     fields += message;
     if (!appendHeaterLog("event", fields)) Serial.println("[heater log] event write failed");
 }
 
+void archiveBusFrames() {
+    static uint32_t accountedDrops = 0, accountedBad = 0;
+    const uint32_t drops = BlueWire::traceDrops();
+    const uint32_t bad = BlueWire::badFrames();
+    if (drops != accountedDrops)
+        archiveEvent("Debug capture dropped " + String(drops - accountedDrops) + " queued frames");
+    if (heaterLogLevel == HeaterLogLevel::Debug && bad != accountedBad)
+        archiveEvent("PWM decoder rejected " + String(bad - accountedBad) + " frames");
+    accountedDrops = drops;
+    accountedBad = bad;
+    BlueWire::TraceFrame frame;
+    for (uint8_t i = 0; i < 12 && BlueWire::readTrace(frame); ++i) {
+        const char *direction = frame.direction == BlueWire::FrameDirection::DisplayRx ? "IN LCD->heater" :
+                                frame.direction == BlueWire::FrameDirection::HeaterRx ? "IN heater->LCD/bus" :
+                                "OUT ESP32->heater";
+        char code[8];
+        snprintf(code, sizeof code, frame.direction == BlueWire::FrameDirection::HeaterRx ? "0x%04X" : "0x%02X",
+                 static_cast<unsigned>(frame.code));
+        const String fields = String(EMPTY_STATUS_FIELDS) + direction + " " + code;
+        if (!appendHeaterLog("frame", fields, frame.uptimeMs)) {
+            Serial.println("[heater log] debug frame write failed");
+            archiveEvent("Debug capture could not write a frame");
+        }
+    }
+}
+
 void archiveHeaterStatus() {
-    static String lastFields;
+    static String lastFields, lastState, lastPhase;
+    static int lastCode = -1;
+    static bool unseenStatus = false;
     static unsigned long lastRecordMs = 0;
     if (!histFs) return;
-    if (!heaterLive() || S.state == "UNK") {
-        if (heaterLogHadStatus) archiveEvent("Heater status unavailable");
+    const bool live = heaterLive();
+    const bool known = live && S.state != "UNK";
+    if (!known && heaterLogHadStatus && !unseenStatus) {
+        archiveEvent("Heater status unavailable");
+        unseenStatus = true;
+    }
+    if (!live || (!known && S.chamber < 0)) {
         heaterLogHadStatus = false;
         return;
     }
+    if (known) unseenStatus = false;
+    const bool telemetry = heaterLogLevel != HeaterLogLevel::Events;
+    const bool phaseChanged = !heaterLogHadStatus || S.state != lastState || S.phase != lastPhase ||
+                              S.ecode != lastCode || heaterLogLevelChanged;
+    if (!telemetry && (!phaseChanged || !known)) return;
 
     String fields;
     fields.reserve(72);
     fields += S.state;
     fields += '\t'; fields += S.phase;
-    fields += '\t'; fields += S.run;
-    fields += '\t'; fields += S.pump;
-    fields += '\t'; fields += S.glow;
+    fields += '\t'; if (known) fields += S.run;
+    fields += '\t'; if (known) fields += S.pump;
+    fields += '\t'; if (known) fields += S.glow;
     fields += '\t'; if (S.level > 0) fields += S.level;
-    fields += '\t'; if (S.chamber >= 0) fields += S.chamber;
+    fields += '\t'; if (telemetry && S.chamber >= 0) fields += S.chamber;
     fields += '\t';
-    if (S.chamber >= 0) {
+    if (telemetry && S.chamber >= 0) {
         bool approx;
         fields += String(chamberC(S.chamber, approx), 1);
     }
-    fields += '\t'; if (S.state == "OFF" && S.vage <= 5) fields += S.volts;
+    fields += '\t'; if (telemetry && S.state == "OFF" && S.vage <= 5) fields += S.volts;
     fields += "\t0x"; fields += S.word;
     fields += '\t'; if (S.state == "FAULT" && S.ecode >= 0) fields += S.ecode;
     fields += '\t'; fields += S.mode;
     fields += '\t'; if (S.poll >= 0) fields += S.poll;
     fields += '\t';
 
-    const bool changed = !heaterLogHadStatus || fields != lastFields;
-    const bool active = S.state == "RUN" || S.state == "COOL" || S.state == "FAULT";
+    const bool changed = phaseChanged || fields != lastFields;
+    const bool active = telemetry && (S.state == "RUN" || S.state == "COOL" || S.state == "FAULT" || !known);
     const unsigned long now = millis();
     if (!changed && (!active || now - lastRecordMs < HEATER_LOG_SAMPLE_MS)) return;
     if (!appendHeaterLog("status", fields)) {
@@ -137,6 +185,10 @@ void archiveHeaterStatus() {
     }
     heaterLogHadStatus = true;
     lastFields = fields;
+    lastState = S.state;
+    lastPhase = S.phase;
+    lastCode = S.ecode;
+    heaterLogLevelChanged = false;
     lastRecordMs = now;
 }
 
@@ -147,13 +199,24 @@ void handleHeaterLogSettings() {
         return;
     }
     if (server.method() == HTTP_POST) {
-        uint16_t requested = 0;
-        const String value = server.arg("limitKiB");
-        for (uint16_t limit : HEATER_LOG_LIMITS_KIB) {
-            if (value == String(limit)) requested = limit;
+        uint16_t requested = heaterLogLimitKiB;
+        if (server.hasArg("limitKiB")) {
+            requested = 0;
+            const String value = server.arg("limitKiB");
+            for (uint16_t limit : HEATER_LOG_LIMITS_KIB) {
+                if (value == String(limit)) requested = limit;
+            }
         }
-        if (!requested) {
-            server.send(400, "text/plain", "Choose 64, 128, 256, or 512 KiB");
+        uint8_t level = static_cast<uint8_t>(heaterLogLevel);
+        if (server.hasArg("level")) {
+            level = 3;
+            const String value = server.arg("level");
+            for (uint8_t i = 0; i < 3; ++i) {
+                if (value == HEATER_LOG_LEVEL_NAMES[i]) level = i;
+            }
+        }
+        if (!requested || level > 2 || (!server.hasArg("limitKiB") && !server.hasArg("level"))) {
+            server.send(400, "text/plain", "Choose a supported log level or storage limit.");
             return;
         }
         if (requested != heaterLogLimitKiB) {
@@ -164,9 +227,21 @@ void handleHeaterLogSettings() {
             }
             heaterLogLimitKiB = requested;
         }
+        const auto nextLevel = static_cast<HeaterLogLevel>(level);
+        if (nextLevel != heaterLogLevel) {
+            if (prefs.putUChar("logLevel", level) != sizeof(level)) {
+                server.send(500, "text/plain", "Could not save the heater log level");
+                return;
+            }
+            heaterLogLevel = nextLevel;
+            heaterLogLevelChanged = true;
+            BlueWire::setTrace(nextLevel == HeaterLogLevel::Debug);
+            archiveEvent("Log level " + String(HEATER_LOG_LEVEL_NAMES[level]));
+        }
     }
     const size_t used = heaterLogFileSize(HEATER_LOG) + heaterLogFileSize(HEATER_LOG_PREVIOUS);
-    String json = "{\"limitKiB\":" + String(heaterLogLimitKiB) + ",\"usedBytes\":" + String(used) + "}";
+    String json = "{\"limitKiB\":" + String(heaterLogLimitKiB) + ",\"usedBytes\":" + String(used) +
+                  ",\"level\":\"" + HEATER_LOG_LEVEL_NAMES[static_cast<uint8_t>(heaterLogLevel)] + "\"}";
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", json);
 }
@@ -181,17 +256,37 @@ void handleHeaterLog() {
     httpServer.sendHeader("Cache-Control", "no-store");
     httpServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
     httpServer.send(200, "text/tab-separated-values; charset=utf-8", "");
-    httpServer.sendContent("utc_epoch_s\tuptime_ms\ttype\tstate\tphase\tfan\tpump\tglow\tlevel\tchamber_raw\tchamber_c\tidle_volts\tstatus_word\tecode\tmode\tpoll_s\tevent\n");
+    httpServer.sendContent("utc_epoch_s\tuptime_ms\ttype\tstate\tphase\tfan\tpump\tglow\tlevel\tchamber_raw\tchamber_c\tidle_volts\tstatus_word\tecode\tmode\tpoll_s\tevent\tlocal_time\n");
     for (const char *path : {HEATER_LOG_PREVIOUS, HEATER_LOG}) {
         File f = LittleFS.open(path, "r");
         if (!f) continue;
         char chunk[1024];
+        String line, out;
+        line.reserve(192);
+        out.reserve(1280);
         while (httpServer.client().connected()) {
             const size_t count = f.read(reinterpret_cast<uint8_t *>(chunk), sizeof(chunk));
             if (!count) break;
-            httpServer.sendContent(chunk, count);
+            for (size_t i = 0; i < count; ++i) {
+                const char c = chunk[i];
+                if (c != '\n') { line += c; continue; }
+                out += line;
+                out += '\t';
+                if (!line.isEmpty() && line[0] != '\t') {
+                    char local[32]{};
+                    ClockConfig::formatLocal(static_cast<time_t>(strtoll(line.c_str(), nullptr, 10)), local);
+                    out += local;
+                }
+                out += '\n';
+                line = "";
+                if (out.length() >= 1024) {
+                    httpServer.sendContent(out);
+                    out = "";
+                }
+            }
             esp_task_wdt_reset();
         }
+        if (!out.isEmpty() && httpServer.client().connected()) httpServer.sendContent(out);
     }
     httpServer.sendContent("");
 }

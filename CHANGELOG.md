@@ -2,6 +2,15 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.3.0
+
+- Show Bluetooth, Hotspot, or Wi-Fi for the current dashboard session and rename the dashboard to Diesel Heater.
+- Add a settings cog with Wi-Fi scanning, connection signal strength, hotspot management, and phone clock sync over Bluetooth or the hotspot.
+- Save the heater timezone and add local timestamps to the TSV while keeping UTC and uptime.
+- Add Events, Telemetry and Debug log levels. Debug records LCD and heater frames and ESP32 transmissions, including repeated and unrecognized codes.
+- Add the standard and listen-only controller choices for protocol investigation.
+- Advertise the Bluetooth service UUID and device name explicitly and clarify discovery and pairing errors in the browser.
+
 ## v2.2.1
 
 - Persist heater events, phase changes, chamber readings, and fault codes across reboots. Download the log as TSV from History on the Wi-Fi dashboard.

@@ -31,6 +31,7 @@ small,#status,#network-result{color:#bac5d2}
   <h1>Heater Bluetooth</h1>
   <p id="instructions">Select HeaterCtl BLE and enter the pairing code shown on the ESP32’s USB Serial Monitor at 115200 baud.</p>
   <div class="actions">
+    <p>Use the browser’s Bluetooth picker to find <strong>HeaterCtl BLE</strong>. On iPhone, connect to the heater’s Wi-Fi network and open <a href="http://heater.local">heater.local</a>, or join its hotspot and open <a href="http://192.168.4.1">192.168.4.1</a>.</p>
     <button id="connect" type="button">Connect over Bluetooth</button>
     <button id="disconnect" type="button" hidden>Disconnect</button>
     <span id="status" role="status"></span>
