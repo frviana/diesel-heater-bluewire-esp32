@@ -59,7 +59,7 @@ See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCa
 
 ## ESP32-only wiring
 
-![ESP32 GPIO27 to the heater blue wire through a BSS138, with 10 kΩ pull-ups to 3.3 V and 5 V and a shared ground](docs/images/wiring_bss138.svg)
+![ESP32 wiring for the BSS138 heater interface on GPIO27, a DS18B20 on GPIO33, and a two-wire resistive fuel sender on GPIO34 through a protected, filtered divider](docs/images/wiring_bss138.svg)
 
 | Connection | Wiring |
 |------------|--------|
@@ -70,6 +70,10 @@ See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCa
 | Ground | Join ESP32 **GND**, converter **GND**, 5 V supply ground, and heater **black** wire. |
 | Heater red wire | Leave it on the original display harness. Keep it separate from the converter's regulated 5 V supply. |
 | Optional DHT22 | **+** → ESP32 **3V3**, **−** → **GND**, **data** → **GPIO32**. For a bare sensor, fit a **10 kΩ** resistor from data to **3V3**. |
+| Optional DS18B20 | **VDD** → ESP32 **3V3**, **DQ** → **GPIO33**, **GND** → common ground. Fit a **4.7 kΩ** pull-up from **DQ** to **3V3**. |
+| Optional fuel sender | Connect an isolated passive two-wire sender between the sender signal and common ground. The illustrated **3.3 V divider and protection circuit** feeds **GPIO34 (ADC1)**. |
+
+Reading the DS18B20 or fuel sender requires compatible firmware. Check the probe pinout and use a fuel sender whose manufacturer permits the circuit's excitation for the intended installation. [Rev C sensor schematic](hardware/bluewire-usbc-rev-c/schematic.pdf)
 
 Use one **10 kΩ** pull-up from **LV1 to 3V3** and one from **HV1 to regulated 5 V**. These resistors set the idle voltage on each side while allowing either end to pull the line low. This is the standard value on modules such as the [Adafruit BSS138 breakout](https://www.adafruit.com/product/757) and a starting value for the millisecond pulses on this bus. The heater and LCD can also contribute high-side pull-ups. Verify the idle levels and pulse edges on your heater before finalizing the circuit. The ESP32 GPIO must release the bus for a high level and drive it only to pull it low. For a discrete BSS138, connect the **gate to 3V3**, **source to LV1**, and **drain to HV1**. See [NXP application note AN10441](https://cdn-shop.adafruit.com/datasheets/AN10441.pdf).
 

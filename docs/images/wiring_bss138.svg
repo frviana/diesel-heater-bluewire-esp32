@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="414" viewBox="0 0 800 414" role="img" aria-labelledby="title desc">
-  <title id="title">ESP32-only blue-wire connection</title>
-  <desc id="desc">GPIO27 goes through a BSS138 module to the heater blue wire. LV gets 3.3 V and HV gets regulated 5 V. A 10 kΩ pull-up on each side connects its data line to its supply. All grounds are common.</desc>
-  <rect width="800" height="414" rx="16" fill="#f5f8fc"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1038" viewBox="0 0 800 1038" role="img" aria-labelledby="title desc">
+  <title id="title">ESP32-only heater and sensor wiring</title>
+  <desc id="desc">GPIO27 connects through a BSS138 module to the heater blue wire, with 10 kΩ pull-ups to 3.3 V and regulated 5 V. The DS18B20 uses 3.3 V for VDD, GPIO33 for DQ, and a 4.7 kΩ pull-up from DQ to 3.3 V. The resistive fuel sender goes between the sender signal and ground. A 1 kΩ pull-up connects the sender signal to 3.3 V and a 10 kΩ series resistor connects it to GPIO34. The GPIO34 node has a 100 kΩ pull-up to 3.3 V, a 100 nF capacitor to ground, and BAT54S rail clamps. The ESD3Z6V0 cathode connects to the sender signal and its anode goes to ground. All grounds are common.</desc>
+  <rect width="800" height="1038" rx="16" fill="#f5f8fc"/>
   <g font-family="system-ui, sans-serif" fill="#172638">
-    <text x="28" y="39" font-size="23" font-weight="700">ESP32 + BSS138 blue-wire connection</text>
+    <text x="28" y="39" font-size="23" font-weight="700">ESP32-only heater and sensor wiring</text>
     <g fill="#fff" stroke="#a4b5c8" stroke-width="2">
       <rect x="28" y="76" width="162" height="242" rx="10"/>
       <rect x="248" y="76" width="304" height="242" rx="10"/>
@@ -29,7 +29,7 @@
       <text x="338" y="196">10 kΩ</text>
       <text x="464" y="196">10 kΩ</text>
       <text x="28" y="369">Pull-ups shown inside the module. Fit them externally if absent.</text>
-      <text x="28" y="391">Connect the regulated 5 V supply ground to the common ground.</text>
+      <text x="28" y="391">All GND connections share the same ground, including the 5 V supply.</text>
     </g>
     <g fill="none" stroke="#97500a" stroke-width="2.5" stroke-linejoin="round">
       <path d="M190 141H322V175l-6 5 12 6-12 6 12 6-6 5V248"/>
@@ -46,5 +46,90 @@
     </g>
     <path d="M109 318V340H691V318M400 318V340" fill="none" stroke="#45566b" stroke-width="2.5"/>
     <circle cx="400" cy="340" r="4" fill="#45566b"/>
+
+    <rect x="28" y="417" width="744" height="199" rx="10" fill="#fff" stroke="#a4b5c8" stroke-width="2"/>
+    <text x="48" y="446" font-size="17" font-weight="700">DS18B20 temperature sensor</text>
+    <g fill="#f5f8fc" stroke="#a4b5c8" stroke-width="1.5">
+      <rect x="48" y="465" width="150" height="132" rx="8"/>
+      <rect x="582" y="465" width="170" height="132" rx="8"/>
+    </g>
+    <g font-size="14">
+      <text x="62" y="486" font-weight="700">ESP32</text>
+      <text x="596" y="486" font-weight="700">DS18B20 probe</text>
+      <text x="184" y="511" text-anchor="end">3V3</text>
+      <text x="184" y="549" text-anchor="end">GPIO33</text>
+      <text x="184" y="587" text-anchor="end">GND</text>
+      <text x="596" y="511">VDD</text>
+      <text x="596" y="549">DQ · data</text>
+      <text x="596" y="587">GND</text>
+      <text x="405" y="530">4.7 kΩ</text>
+    </g>
+    <path d="M198 506H582M390 506v7l-5 3 10 5-10 5 10 5-5 3v10"
+          fill="none" stroke="#97500a" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M198 544H582" stroke="#2266ae" stroke-width="3"/>
+    <path d="M198 582H582" stroke="#45566b" stroke-width="2.5"/>
+    <circle cx="390" cy="506" r="4" fill="#97500a"/>
+    <circle cx="390" cy="544" r="4" fill="#2266ae"/>
+
+    <rect x="28" y="637" width="744" height="373" rx="10" fill="#fff" stroke="#a4b5c8" stroke-width="2"/>
+    <text x="48" y="667" font-size="17" font-weight="700">Two-wire resistive fuel sender</text>
+    <g font-size="14">
+      <text x="48" y="705" font-weight="700">ESP32 3V3</text>
+      <text x="48" y="934" font-weight="700">Common GND</text>
+      <text x="80" y="788" font-weight="700">Sender signal</text>
+      <text x="118" y="852">Passive</text>
+      <text x="118" y="871">sender</text>
+      <text x="216" y="766">1 kΩ</text>
+      <text x="310" y="850">ESD3Z6V0</text>
+      <text x="310" y="869">input clamp</text>
+      <text x="371" y="789" text-anchor="middle">10 kΩ</text>
+      <text x="461" y="766">100 kΩ</text>
+      <text x="497" y="862" text-anchor="end">100 nF</text>
+      <text x="595" y="753">BAT54S</text>
+      <text x="595" y="772">rail clamps</text>
+      <text x="48" y="969">Use an isolated passive sender rated for this excitation by its manufacturer.</text>
+      <text x="48" y="991">Nominal excitation with the sender shorted is 3.33 mA.</text>
+    </g>
+    <g stroke-width="2.5" fill="none" stroke-linejoin="round">
+      <path d="M48 717H576M200 717v33m0 30v23M445 717v33m0 30v23" stroke="#97500a"/>
+      <path d="M48 912H576M92 912v-35M293 912v-49M513 912v-54" stroke="#45566b"/>
+      <path d="M92 839v-36H346m50 0H628M293 803v35M513 803v47" stroke="#2266ae"/>
+    </g>
+    <g fill="#fff" stroke-width="2" stroke-linejoin="round">
+      <rect x="85" y="839" width="14" height="38" stroke="#45566b"/>
+      <rect x="193" y="750" width="14" height="30" stroke="#97500a"/>
+      <rect x="346" y="796" width="50" height="14" stroke="#2266ae"/>
+      <rect x="438" y="750" width="14" height="30" stroke="#97500a"/>
+      <rect x="628" y="782" width="124" height="50" rx="8" stroke="#a4b5c8"/>
+    </g>
+    <g fill="#2266ae">
+      <circle cx="92" cy="803" r="4"/>
+      <circle cx="200" cy="803" r="4"/>
+      <circle cx="293" cy="803" r="4"/>
+      <circle cx="445" cy="803" r="4"/>
+      <circle cx="513" cy="803" r="4"/>
+      <circle cx="576" cy="803" r="4"/>
+    </g>
+    <g fill="#97500a">
+      <circle cx="200" cy="717" r="4"/>
+      <circle cx="445" cy="717" r="4"/>
+    </g>
+    <g fill="#45566b">
+      <circle cx="92" cy="912" r="4"/>
+      <circle cx="293" cy="912" r="4"/>
+      <circle cx="513" cy="912" r="4"/>
+    </g>
+    <g stroke="#45566b" stroke-width="2" fill="none" stroke-linejoin="round">
+      <!-- Sender TVS cathode faces the sender line. -->
+      <path d="M293 863v-8m-10-13v-4h20v-4M285 855l8-17 8 17z"/>
+      <!-- ADC noise filter. -->
+      <path d="M504 850h18m-18 8h18"/>
+      <!-- BAT54S pin 1 at GND, pin 2 at 3V3, and pin 3 at the ADC. -->
+      <path d="M576 717v35m0 16v72m0 16v56M566 752h20m-20 88h20
+               M568 768l8-16 8 16zM568 856l8-16 8 16z"/>
+    </g>
+    <circle cx="576" cy="803" r="4" fill="#2266ae"/>
+    <text x="690" y="803" text-anchor="middle" font-size="14" font-weight="700">GPIO34</text>
+    <text x="690" y="821" text-anchor="middle" font-size="13">ESP32 ADC1</text>
   </g>
 </svg>
