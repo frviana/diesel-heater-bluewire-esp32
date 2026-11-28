@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**ESP32-only firmware v2.2.0.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests. Validation on a physical heater is pending.
+**ESP32-only firmware v2.2.1.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests. Validation on a physical heater is pending.
 
 ![The three page styles](docs/images/page_styles.png)
 
@@ -82,8 +82,8 @@ Use one **10 kΩ** pull-up from **LV1 to 3V3** and one from **HV1 to regulated 5
 ## Setup
 
 1. Wire the dev-board build as shown above, or follow the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md).
-2. Install **ESP32 by Espressif Systems 3.3.11** in Arduino Boards Manager. Install **NimBLE-Arduino 2.5.2**, the **Adafruit DHT sensor library**, and **Adafruit Unified Sensor** in Library Manager. Select **ESP32 Dev Module**, **4 MB flash**, and **Minimal SPIFFS (1.9 MB APP with OTA/128 KB SPIFFS)**.
-3. Upload `firmware/heater_web_esp32/heater_web_esp32.ino` by USB. Upgrading from the old default partition layout requires a USB upload of the new partition table. Save any existing logs you want to keep from `/diag` before upgrading. LittleFS history and logs on the old layout are unavailable on the new layout.
+2. Install **ESP32 by Espressif Systems 3.3.11** in Arduino Boards Manager. Install **NimBLE-Arduino 2.5.2**, the **Adafruit DHT sensor library**, and **Adafruit Unified Sensor** in Library Manager. Select **ESP32 Dev Module** with **4 MB flash**. The sketch's [partition table](firmware/heater_web_esp32/partitions.csv) provides two 1600 KiB OTA slots and 768 KiB for LittleFS.
+3. Upload `firmware/heater_web_esp32/heater_web_esp32.ino` by USB. Upgrading from the default or v2.2.0 Minimal SPIFFS layout requires a USB upload of the new partition table. Export any logs you want to keep, or back up LittleFS and rebuild its image for the new partition size to migrate existing files. Upgrading a board that already uses the included partition table can be done over Wi-Fi.
 4. With home Wi-Fi settings blank, connect to the **HeaterCtl** hotspot with password `heater123` and open `http://192.168.4.1`. Configure home Wi-Fi and change the hotspot name and password using Bluetooth. You can also set optional home Wi-Fi defaults in the sketch before building.
 
 After connecting to home Wi-Fi, open `http://heater.local` or the IP printed by Serial Monitor at **115200 baud**. The hotspot is available as a fallback when the home network is unavailable. OTA updates work after the first upload with the new partition layout.
@@ -102,6 +102,10 @@ The page that starts the Bluetooth connection uses HTTPS or localhost. After pai
 
 Select **Download logs** on the dashboard or History page. The text file includes the recent heater events and the controller’s diagnostic log. The button works over Wi-Fi and Bluetooth.
 
+On the Wi-Fi dashboard, open **History → Heater log** to download the persistent TSV and set a storage limit of **64, 128, 256, or 512 KiB** (default **256 KiB**). The controller records status changes, chamber readings, raw status words, decoded fault codes, and dashboard events, with additional samples about every 15 seconds during running, cooldown, and faults. Turn on chamber polling for regular readings. Uptime is always included, and UTC is included when the clock is synced.
+
+The log and limit survive restarts. The logger rotates two files in LittleFS and replaces the oldest file when needed. Lowering the limit removes older entries immediately.
+
 ## The chamber temperature
 
 The heater reports a raw count, not degrees. `CAL[]` in the ESP32 sketch maps it to °C using readings taken off the OEM display's own chamber screen. If your heater's numbers differ, swap in your own pairs.
@@ -116,6 +120,9 @@ The pages use a small JSON API you can use too:
 |----------|-|
 | `GET /api/status` | everything: state, phase, level, flags, chamber °C, volts, fault code, stats, alert, log |
 | `GET /api/history` | last hour of chamber °C, one point per 15 s, plus a state letter per point |
+| `GET /api/heater-log` | Download the persistent heater log as TSV over Wi-Fi |
+| `GET /api/heater-log/settings` | Current storage limit and bytes used |
+| `POST /api/heater-log/settings` | Set the form field `limitKiB` to 64, 128, 256, or 512 |
 | `GET /api/cmd?c=on\|off\|up\|down` | send a command |
 | `GET /api/cmd?c=level&n=1..6` | step to a level |
 | `GET /api/cmd?c=chamber&n=0..60` | chamber poll interval in seconds (0 = off) |

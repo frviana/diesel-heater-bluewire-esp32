@@ -212,7 +212,7 @@ const char* TZ_INFO   = "PST8PDT,M3.2.0,M11.1.0";   // Pacific, for "today" and 
 #define RGB_PIN     16       // onboard RGB LED
 #define LED_MAX     160      // LED brightness cap 0-255 (0 = LED off)
 #define DHT_PIN     32       // DHT22 room sensor data
-#define FW_VER      "2.2.0"
+#define FW_VER      "2.2.1"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -288,9 +288,11 @@ int dayKey() {
 
 #define LOG_N 20
 String eventLog[LOG_N]; uint8_t logHead = 0;
+void archiveEvent(const String &s);
 void addLog(const String &s) {
     eventLog[logHead] = stamp() + " " + s;
     logHead = (logHead + 1) % LOG_N;
+    archiveEvent(s);
 }
 
 // ---- stats (saved in NVS) ----
@@ -387,6 +389,7 @@ void tickHist() {
 
 #include "diag.h"
 #include "network_config.h"
+#include "heater_log.h"
 
 // ---- master shut-off + keep-running check ----
 SafeCfg scfg;
@@ -572,7 +575,8 @@ void parseStatus(const String &l) {
 
 void pollBlueWire() {
     char line[120];
-    if (BlueWire::readStatus(line)) parseStatus(line);
+    const bool updated = BlueWire::readStatus(line);
+    if (updated) parseStatus(line);
     while (BlueWire::readEvent(line)) {
         Serial.print("[blue wire] ");
         Serial.println(line);
@@ -580,6 +584,7 @@ void pollBlueWire() {
         const bool autoEcho = strncmp(line, "ACK LEVEL", 9) == 0 && millis() < autoEchoUntil;
         if (!autoEcho) addLog(line);
     }
+    if (updated || (heaterLogHadStatus && !heaterLive())) archiveHeaterStatus();
 }
 
 // ---------------- once a second: stats, alerts, history ----------------
@@ -845,7 +850,7 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":220,\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":221,\"state\":\""; j += jsonEsc(S.state); j += "\"";
     j += ",\"phase\":\"";  j += jsonEsc(S.phase); j += "\"";
     j += ",\"level\":";    j += S.level;
     j += ",\"run\":";      j += S.run;
@@ -1151,8 +1156,12 @@ void setup() {
     for (uint16_t i = 0; i < HIST_N; i++) { histC[i] = INT16_MIN; histR[i] = INT16_MIN; histS[i] = '-'; }
 
     prefs.begin("heater", false);
+    loadHeaterLogLimit();
     unitF      = prefs.getBool("unitF", false);
     pollPref   = prefs.getInt("poll", -1);
+    histBegin();
+    if (histFs && LittleFS.exists(HEATER_LOG_TEMP)) LittleFS.remove(HEATER_LOG_TEMP);
+    diagBegin();
     if (!BlueWire::begin(pollPref)) {
         Serial.println("ERR could not initialize blue-wire bus on GPIO27");
         addLog("ERR blue-wire bus initialization failed");
@@ -1166,8 +1175,6 @@ void setup() {
     lastLightS = prefs.getInt("light", -1);
     loadAuto();
     loadSafe();
-    histBegin();
-    diagBegin();
     room.begin(DHT_PIN);
 
     NetworkConfig::begin();
@@ -1186,6 +1193,9 @@ void setup() {
     httpServer.on("/icon-512.png", []() { sendIcon(ICON_512, ICON_512_LEN); });
     httpServer.on("/apple-touch-icon.png", []() { sendIcon(ICON_192, ICON_192_LEN); });
     httpServer.on("/favicon.ico", []() { sendIcon(ICON_48, ICON_48_LEN); });
+    httpServer.on("/api/heater-log", HTTP_GET, handleHeaterLog);
+    httpServer.on("/api/heater-log/settings", HTTP_GET, handleHeaterLogSettings);
+    httpServer.on("/api/heater-log/settings", HTTP_POST, handleHeaterLogSettings);
     httpServer.begin();
 
     diagWatchdogOn();                              // last: from here a stuck loop restarts itself

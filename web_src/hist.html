@@ -46,6 +46,9 @@ svg.c{width:100%;height:auto;display:block;touch-action:pan-y}
 .row .e{grid-column:1/-1}
 .row.none .r{color:var(--dim)}
 .more{height:38px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg2);font-size:13px;cursor:pointer}
+#logCard[hidden]{display:none}
+.log-limit{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
+.log-limit select,.log-limit button{height:36px;padding:0 10px}
 @media (min-width:640px){.tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
 </style></head><body><div class="wrap">
 <div class="top"><a class="back" href="/">&lsaquo; Heater</a><h1>History</h1>
@@ -65,6 +68,19 @@ svg.c{width:100%;height:auto;display:block;touch-action:pan-y}
 <svg class="c" id="cV" viewBox="0 0 340 110" role="img" aria-label="Lowest idle battery voltage"></svg></section>
 <section class="card"><div class="ch"><span>Day by day</span><b></b></div><div class="list" id="list"></div>
 <button class="more" id="more" style="display:none">Show more days</button></section>
+<section class="card" id="logCard">
+<div class="ch"><span>Heater log</span><b id="logUsage" role="status"></b></div>
+<form class="log-limit" id="logSettings">
+<label for="logLimit">Storage limit</label>
+<select class="more" id="logLimit" disabled>
+<option value="64">64 KiB</option><option value="128">128 KiB</option>
+<option value="256">256 KiB</option><option value="512">512 KiB</option>
+</select>
+<button class="more" id="logSave" type="submit" disabled>Save</button>
+</form>
+<div class="small">The oldest entries are removed automatically to stay within the limit.</div>
+<a class="back" href="/api/heater-log" download="heater-log.tsv">Download heater log &rsaquo;</a>
+</section>
 <div class="small" style="text-align:center;padding:6px 0 14px"><a class="back" href="/diag">Diagnostics (black box log) &rsaquo;</a> · <a class="back" href="/logs.txt" download>Download logs</a></div>
 </div>
 <script>
@@ -232,9 +248,29 @@ function load(){
  fetch('/api/status').then(function(r){return r.json()}).then(function(j){S.unit=j.unit||'F';render()}).catch(function(){});
  fetch('/api/hist').then(function(r){return r.json()}).then(function(h){S.h=h;$('note').textContent='';render()}).catch(function(){$('note').textContent='Can\'t reach the controller.'});
 }
+function loadLogSettings(options){
+ var limit=$('logLimit'),save=$('logSave'),usage=$('logUsage'),ready=false;
+ limit.disabled=save.disabled=true;
+ return fetch('/api/heater-log/settings',options).then(function(r){
+  if(!r.ok)throw new Error();
+  return r.json();
+ }).then(function(j){
+  limit.value=j.limitKiB;
+  usage.textContent=(j.usedBytes/1024).toFixed(1)+' of '+j.limitKiB+' KiB used';
+  ready=true;
+ }).catch(function(){
+  usage.textContent=options?'Could not save log limit':'Log storage unavailable';
+  ready=!!options;
+ }).then(function(){limit.disabled=save.disabled=!ready;});
+}
+$('logSettings').onsubmit=function(e){
+ e.preventDefault();
+ loadLogSettings({method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'limitKiB='+$('logLimit').value});
+};
 [].forEach.call($('tabs').children,function(b){b.onclick=function(){S.range=b.getAttribute('data-r');S.listN=31;try{localStorage.setItem('histRange',S.range)}catch(e){}render()}});
 [].forEach.call($('unit').children,function(b){b.onclick=function(){S.unit=b.getAttribute('data-u');render();fetch('/api/unit?u='+S.unit).catch(function(){})}});
 $('more').onclick=function(){S.listN+=60;render()};
+if(window.heaterNavigate)$('logCard').hidden=true;else loadLogSettings();
 render();load();setInterval(load,300000);
 })();
 </script>

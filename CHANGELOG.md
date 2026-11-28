@@ -2,6 +2,12 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.2.1
+
+- Persist heater events, phase changes, chamber readings, and fault codes across reboots. Download the log as TSV from History on the Wi-Fi dashboard.
+- Set a 64, 128, 256, or 512 KiB storage limit. The default is 256 KiB. The ESP32 automatically replaces the oldest log file and trims older entries when lowering the limit.
+- Use two 1600 KiB OTA slots and 768 KiB of LittleFS on 4 MB boards. A USB upload is required when changing from an older partition layout.
+
 ## v2.2.0
 - The browser can load and control the heater dashboard over paired Bluetooth Low Energy.
 - Home Wi-Fi credentials and the fallback hotspot name and password can be changed over Bluetooth and persist across restarts.
