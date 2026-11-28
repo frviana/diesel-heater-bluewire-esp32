@@ -39,6 +39,14 @@ Phone <-- Wi-Fi --> ESP32 <-- 3.3 V --> BSS138 <-- 5 V blue wire --> Heater
 
 The blue wire is a bidirectional, open-drain bus. Devices pull it low and release it so the pull-ups can restore the idle high level. A dedicated ESP32 task decodes the roughly 4 ms and 8 ms low pulses captured by the GPIO interrupt. The ESP32's RMT peripheral sends pulses on the same open-drain pin while Wi-Fi and the web UI run independently. With the LCD attached, the ESP32 sends commands in the quiet gap after the heater replies to the LCD. Without the LCD it sends its own heartbeat. See [the blue-wire protocol](docs/PROTOCOL.md) for frame timing and status decoding.
 
+## Integrated USB-C PCB (Rev C)
+
+> **Untested prototype.** Rev C passed KiCad checks and still needs production placement review and physical testing with a heater.
+
+The board integrates the ESP32-WROOM-32E module, a 3.3 V regulator, and USB-C for 5 V power and firmware flashing. It includes a green power LED, BOOT and RESET buttons, and six labeled test pads. A slide switch selects a 3.3 V or 5 V heater-side pull-up on the BSS138 interface. JST SH sockets provide connections for heater data and ground, an external DS18B20, and a passive two-wire fuel sender with input protection and filtering. Sensor readings require compatible firmware.
+
+See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCad design, assembly drawing, pinouts, and full BOM. Download the [JLCPCB prototype package](hardware/bluewire-usbc-rev-c/manufacturing/bluewire-usbc-rev-c-jlcpcb-test-batch.zip) for the two-board test configuration, which leaves the heater and fuel sockets unpopulated. The parts and wiring below cover the separate dev-board build.
+
 ## Parts
 
 - ESP32-WROOM dev board and a regulated 5 V supply, such as USB or a 12 V to 5 V converter.

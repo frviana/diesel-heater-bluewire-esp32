@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "BlueWire")(type "KiCad")(uri "${KIPRJMOD}/BlueWire.kicad_sym")(options "")(descr "Blue-wire project symbols"))
+)

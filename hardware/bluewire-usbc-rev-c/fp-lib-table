@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "BlueWire")(type "KiCad")(uri "${KIPRJMOD}/BlueWire.pretty")(options "")(descr "Blue-wire project footprints"))
+)
