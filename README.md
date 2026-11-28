@@ -43,6 +43,8 @@ The blue wire is a bidirectional, open-drain bus. Devices pull it low and releas
 
 > **Untested prototype.** Rev C passed KiCad checks and still needs production placement review and physical testing with a heater.
 
+![Top-side assembly preview of the Rev C ESP32 USB-C board](hardware/bluewire-usbc-rev-c/rev-c-assembly-preview.jpg)
+
 The board integrates the ESP32-WROOM-32E module, a 3.3 V regulator, and USB-C for 5 V power and firmware flashing. It includes a green power LED, BOOT and RESET buttons, and six labeled test pads. A slide switch selects a 3.3 V or 5 V heater-side pull-up on the BSS138 interface. JST SH sockets provide connections for heater data and ground, an external DS18B20, and a passive two-wire fuel sender with input protection and filtering. Sensor readings require compatible firmware.
 
 See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCad design, assembly drawing, pinouts, and full BOM. Download the [JLCPCB prototype package](hardware/bluewire-usbc-rev-c/manufacturing/bluewire-usbc-rev-c-jlcpcb-test-batch.zip) for the two-board test configuration, which leaves the heater and fuel sockets unpopulated. The parts and wiring below cover the separate dev-board build.
