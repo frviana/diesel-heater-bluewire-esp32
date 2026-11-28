@@ -1,4 +1,4 @@
-/* Shed Heater page core v1.9.4 - shared by every page style (burner / lcd / dash). Adds room sensor + auto modes.
+/* Diesel Heater page core v1.9.4 - shared by every page style (burner / lcd / dash). Adds room sensor + auto modes.
    Each style page defines draw(j,d) and has #hdr, #alert and #common placeholders. */
 (function(){
 var W=window,doc=document;
@@ -19,6 +19,8 @@ var css=':root{--bg:#0d1117;--panel:#161c24;--line:#2a323d;--fg:#e8edf2;--fg2:#c
 'body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'+
 '.wrap{max-width:480px;margin:0 auto;padding:16px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px}'+
 '.c-top{display:flex;justify-content:space-between;align-items:center;gap:8px}'+
+'.c-title{display:flex;align-items:center;gap:5px}.c-cog{color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px 7px;font-size:18px;cursor:pointer}'+
+'.c-settings{margin-top:8px}.c-settings form,.c-settings fieldset,.c-settings label{display:grid;gap:5px}.c-settings fieldset{margin:0 0 8px;border:1px solid var(--line);border-radius:8px;padding:8px}.c-settings input,.c-settings select{min-width:0;padding:6px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px}.c-settings label.c-check{display:flex;align-items:center}.c-settings p{margin:2px 0}'+
 '.c-top h1{margin:0;font-size:20px;font-weight:700;white-space:nowrap}'+
 '.c-sub{font-size:12px;color:var(--dim);margin-top:2px}'+
 '.c-ctl{display:flex;gap:6px;align-items:center}'+
@@ -81,16 +83,38 @@ var css=':root{--bg:#0d1117;--panel:#161c24;--line:#2a323d;--fg:#e8edf2;--fg2:#c
 '#rGraph{width:100%;height:auto;display:block;margin-top:4px}'+
 '.g-sp{stroke:var(--acc);stroke-width:1.5;stroke-dasharray:5 4}.g-spl{font:700 10px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--acc)}'+
 '.g-room{fill:none;stroke:var(--fg2);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}'+
+'@media(max-width:370px){.c-top h1{font-size:16px}.c-top .c-seg button{padding:6px}.c-top .c-sel{max-width:86px}}'+
 '@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}';
 var st=doc.createElement('style');st.textContent=css;doc.head.insertBefore(st,doc.head.firstChild);
 
 function build(){
  var h=$('hdr'),opts='';
  THEMES.forEach(function(t){opts+='<option value="'+t[0]+'"'+(t[0]==W.THEME?' selected':'')+'>'+t[1]+'</option>'});
- if(h)h.innerHTML='<div class="c-top"><h1>Shed Heater</h1><div class="c-ctl">'+
+ if(h)h.innerHTML='<div class="c-top"><div class="c-title"><h1>Diesel Heater</h1><button type="button" class="c-cog" id="openSettings" aria-label="Settings" aria-controls="dieselSettings" aria-expanded="false">&#9881;</button></div><div class="c-ctl">'+
   '<select id="cTheme" class="c-sel" aria-label="Page style">'+opts+'</select>'+
   '<div class="c-seg"><button id="uC" aria-label="Show Celsius">&deg;C</button><button id="uF" aria-label="Show Fahrenheit">&deg;F</button></div>'+
-  '</div></div><div class="c-sub" id="cSub">connecting...</div>';
+   '</div></div><div class="c-sub" id="cSub">Connecting…</div>'+
+  '<section id="dieselSettings" class="c-settings c-card" aria-label="Settings" hidden>'+
+  '<form id="networkSettings"><fieldset disabled><legend>Network</legend>'+
+  '<p id="networkStatus" class="c-note" role="status"></p>'+
+  '<button type="button" class="c-btn" id="scanWifi">Scan for Wi-Fi</button>'+
+  '<label>Nearby networks<select id="wifiResults"><option value="">Choose a network</option></select></label>'+
+  '<label>Home Wi-Fi SSID<input name="homeSsid" maxlength="32" placeholder="Leave blank for hotspot only"></label>'+
+  '<label>Wi-Fi password<input type="password" name="homePass" maxlength="63" autocomplete="new-password"></label>'+
+  '<label class="c-check"><input type="checkbox" name="homeOpen" value="1"> Open home network</label>'+
+  '<label>Hotspot SSID<input name="hotspotSsid" maxlength="32" required></label>'+
+  '<label>New hotspot password<input type="password" name="hotspotPass" maxlength="63" autocomplete="new-password" placeholder="Leave blank to keep saved password"></label>'+
+  '<button id="saveNetwork" class="c-btn">Save network settings</button></fieldset>'+
+  '<p id="networkResult" class="c-note" role="status"></p></form>'+
+  '<form id="timeSettings"><fieldset disabled><legend>Date &amp; Time</legend>'+
+  '<label>Heater timezone<input name="zone" placeholder="America/Toronto" required></label>'+
+  '<button type="button" id="usePhoneZone" class="c-btn">Use phone timezone</button>'+
+  '<button id="syncClock" class="c-btn">Sync from phone</button></fieldset>'+
+  '<p id="clockResult" class="c-note" role="status"></p></form>'+
+  '<form id="controllerSettings"><fieldset disabled><legend>Controller type</legend>'+
+  '<label>Profile<select id="controllerType"><option value="standard">Standard BlueWire</option><option value="monitor">Listen-only (unknown controller)</option></select></label>'+
+  '<button id="saveController" class="c-btn">Save controller type</button></fieldset>'+
+  '<p id="controllerResult" class="c-note" role="status"></p></form></section>';
  var a=$('alert');
  if(a){a.className='c-alert';a.setAttribute('role','status');
   a.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3L22 20H2Z M12 9v5 M12 17.2v.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="cAlertT" class="c-atx"></span><button id="cKeep" class="c-keep">Keep running</button>';}
@@ -161,7 +185,7 @@ function build(){
  if(g){g.addEventListener('pointermove',hover);g.addEventListener('pointerdown',hover);g.addEventListener('pointerleave',function(){hover(null)});}
 }
 
-W.cmd=function(c,n){fetch('/api/cmd?c='+c+(n!==undefined?'&n='+n:'')).then(function(){setTimeout(tick,300)}).catch(function(){})};
+W.cmd=function(c,n){if(H.j&&H.j.monitorOnly&&c!='chamber')return;fetch('/api/cmd?c='+c+(n!==undefined?'&n='+n:'')).then(function(){setTimeout(tick,300)}).catch(function(){})};
 W.setUnit=function(u){H.unit=u;H.unitHold=Date.now()+4000;render();fetch('/api/unit?u='+u).catch(function(){})};
 W.cyclePoll=function(){var p=H.j?H.j.poll:-1;if(p<0)return;cmd('chamber',p==5?30:(p==30?0:5))};
 W.mainBtn=function(){if(H.d&&H.d.action)cmd(H.d.action)};
@@ -205,9 +229,9 @@ function derive(j){
  d.label=d.dead?d.dead:ph=='RUN'?'RUN · L'+d.level:(d.fault&&d.ecodeStr)?'FAULT '+d.ecodeStr:p[0];
  d.desc=d.dead?(j.stale?'No data from the blue-wire task':'Heater not answering'):ph=='RUN'?'Burning at level '+d.level:
   d.fault?(d.ecodeStr?'Fault '+d.ecodeStr+' · ':'')+(j.bridge>=12?'tap START to clear':'clear it on the heater display'):p[1];
- d.canClear=d.fault&&j.bridge>=12;
- d.action=d.dead?null:d.off?'on':d.run?'off':d.canClear?'on':null;
- d.actionText=d.dead?d.dead:d.off?'START':d.run?'STOP':d.canClear?'CLEAR + START':d.fault?'FAULT':d.cool?'COOLING DOWN':'WAITING';
+ d.canClear=!j.monitorOnly&&d.fault&&j.bridge>=12;
+ d.action=d.dead||j.monitorOnly?null:d.off?'on':d.run?'off':d.canClear?'on':null;
+ d.actionText=j.monitorOnly?'LISTEN-ONLY':d.dead?d.dead:d.off?'START':d.run?'STOP':d.canClear?'CLEAR + START':d.fault?'FAULT':d.cool?'COOLING DOWN':'WAITING';
  d.volts=j.volts>0?j.volts:null;
  return d;
 }
@@ -321,9 +345,12 @@ function render(){
  if(H.gUnit!=H.unit){drawGraph();drawRoom()}
  var j=H.j;if(!j)return;
  var d=H.d=derive(j);
- if($('cSub'))$('cSub').textContent=(j.mode=='PB'?'piggyback':j.mode=='SA'?'standalone':'--')+' · '+j.ip+
-  (j.bridge&&j.bridge<12?' · Nano on bridge v1.1':'')+
-  (j.room&&j.room.t!==null&&j.room.t!==undefined?' · room '+(isF()?Math.round(j.room.t*9/5+32)+'\u00b0F':j.room.t.toFixed(1)+'\u00b0C'):'');
+ if($('cSub')){
+  var connection={bluetooth:'Bluetooth',hotspot:'Hotspot',wifi:'Wi-Fi'}[j.connection]||'Connected';
+  $('cSub').textContent=connection+(j.ip&&j.ip!='0.0.0.0'?' · '+j.ip:'')+
+   (j.mode=='PB'?' · piggyback':j.mode=='SA'?' · standalone':'');
+  $('cSub').style.color='';
+ }
  renderTh();drawRoom();
  var a=$('alert');
  if(a){if(j.alert){a.className='c-alert '+(j.alertLvl=='bad'?'bad':'warn');$('cAlertT').textContent=j.alert}else a.className='c-alert';
@@ -393,8 +420,8 @@ var statusBusy=false,historyBusy=false;
 function tick(){
  if(statusBusy)return;statusBusy=true;
  var ac=W.AbortController?new AbortController():null,to=setTimeout(function(){if(ac)ac.abort()},W.heaterNavigate?15000:6000);
- fetch('/api/status',ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){H.fail=0;H.j=j;if(Date.now()>H.unitHold&&j.unit)H.unit=j.unit;render()})
- .catch(function(){H.fail=(H.fail||0)+1;if(H.fail>=3&&$('cSub')){$('cSub').textContent='can\'t reach the controller - retrying ('+H.fail+')';$('cSub').style.color='var(--warn)'}})
+ fetch('/api/status',ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){H.fail=0;H.j=j;W.DieselSettings.observe(j);if(Date.now()>H.unitHold&&j.unit)H.unit=j.unit;render()})
+ .catch(function(){H.fail=(H.fail||0)+1;if(H.fail>=1&&$('cSub')){$('cSub').textContent='can\'t reach the controller - retrying ('+H.fail+')';$('cSub').style.color='var(--warn)'}})
  .finally(function(){clearTimeout(to);statusBusy=false});
 }
 function hist(){
@@ -403,6 +430,6 @@ function hist(){
  .catch(function(){}).finally(function(){historyBusy=false});
 }
 W.tick=tick;
-build();render();tick();hist();
+build();W.DieselSettings.setup();render();tick();hist();
 setInterval(tick,W.heaterNavigate?3000:2000);setInterval(hist,15000);
 })();

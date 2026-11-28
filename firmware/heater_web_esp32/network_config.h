@@ -20,6 +20,7 @@ static bool connected = false;
 static uint32_t attemptAt = 0;
 static uint32_t applyAt = 0;
 static uint32_t nextApTry = 0;
+static bool scanRequested = false;
 
 static bool validSsid(const char *value, bool allowEmpty) {
     size_t length = strlen(value);
@@ -57,6 +58,8 @@ static void tryHome(uint32_t now) {
 }
 
 static void apply() {
+    WiFi.scanDelete();
+    scanRequested = false;
     WiFi.disconnect(false);
     WiFi.softAPdisconnect(true);
     apRunning = false;
@@ -103,7 +106,7 @@ static void tick() {
             }
             const String ip = WiFi.localIP().toString();
             Serial.println("IP: " + ip);
-            configTzTime(TZ_INFO, "pool.ntp.org", "time.nist.gov");
+            ClockConfig::startNetworkTime();
             addLog("WiFi " + ip);
         }
         return;
@@ -114,28 +117,88 @@ static void tick() {
     }
     if (!apRunning && static_cast<int32_t>(now - nextApTry) >= 0
         && (!settings.wifiSsid[0] || now - attemptAt >= 20000)) startAp();
-    if (settings.wifiSsid[0] && now - attemptAt >= 30000) tryHome(now);
+    if (settings.wifiSsid[0] && now - attemptAt >= 30000 && WiFi.scanComplete() != WIFI_SCAN_RUNNING) tryHome(now);
 }
 
-// Never serialize a saved password.
+// JSON-escape user-configured names and names received from nearby access points.
 static String quote(const char *value) {
     String text("\"");
     for (; *value; ++value) {
-        if (*value == '"' || *value == '\\') text += '\\';
-        text += *value;
+        const unsigned char c = *value;
+        if (c == '"' || c == '\\') {
+            text += '\\';
+            text += static_cast<char>(c);
+        } else if (c < 32) {
+            char escaped[7];
+            snprintf(escaped, sizeof escaped, "\\u%04x", static_cast<unsigned>(c));
+            text += escaped;
+        } else {
+            text += static_cast<char>(c);
+        }
     }
-    text += '"';
-    return text;
+    return text + '"';
+}
+
+static const char *connectionType() {
+    if (server.overBle()) return "bluetooth";
+    return apRunning && httpServer.client().localIP() == WiFi.softAPIP() ? "hotspot" : "wifi";
+}
+
+static void scan() {
+    if (server.method() == HTTP_POST && WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+        scanRequested = true;
+        if (WiFi.scanNetworks(true, false, false, 120) == WIFI_SCAN_FAILED) {
+            server.send(503, "text/plain", "Wi-Fi scan could not start. Try again after the connection settles.");
+            return;
+        }
+    }
+    const int16_t count = scanRequested ? WiFi.scanComplete() : 0;
+    if (count == WIFI_SCAN_RUNNING) {
+        server.send(202, "application/json", "{\"scanning\":true}");
+        return;
+    }
+    if (count < 0) {
+        scanRequested = false;
+        server.send(503, "text/plain", "Wi-Fi scan failed. Try again.");
+        return;
+    }
+    String data = "{\"scanning\":false,\"networks\":[";
+    const uint8_t maxResults = 24;
+    String seen[maxResults];
+    uint8_t included = 0;
+    for (int16_t i = 0; i < count && i <= UINT8_MAX && included < maxResults; ++i) {
+        const String name = WiFi.SSID(i);
+        if (name.isEmpty()) continue;
+        bool duplicate = false;
+        for (uint8_t j = 0; j < included; ++j) duplicate |= seen[j] == name;
+        if (duplicate) continue;
+        if (included) data += ',';
+        seen[included++] = name;
+        data += "{\"ssid\":" + quote(name.c_str()) + ",\"rssi\":" + String(WiFi.RSSI(i)) +
+                ",\"open\":" + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "true" : "false") + "}";
+    }
+    if (scanRequested && count >= 0) {
+        WiFi.scanDelete();
+        scanRequested = false;
+    }
+    data += "]}";
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", data);
 }
 
 static void handle(WebExchange &web) {
-    if (!web.overBle()) { web.send(404, "text/plain", "Not found."); return; }
     if (web.method() == HTTP_GET) {
+        const bool online = WiFi.status() == WL_CONNECTED;
+        const char *homeState = online ? "connected" : !settings.wifiSsid[0] ? "unconfigured" :
+                                apRunning ? "failed" : "connecting";
         String json = "{\"homeSsid\":" + quote(settings.wifiSsid)
                     + ",\"hotspotSsid\":" + quote(settings.apSsid)
                     + ",\"homeOpen\":" + (settings.wifiPass[0] ? "false" : "true")
                     + ",\"homeIp\":" + quote(connected ? WiFi.localIP().toString().c_str() : "")
                     + ",\"hotspotIp\":" + quote(apRunning ? WiFi.softAPIP().toString().c_str() : "")
+                    + ",\"homeState\":" + quote(homeState)
+                    + ",\"connectedSsid\":" + quote(online ? WiFi.SSID().c_str() : "")
+                    + ",\"rssi\":" + (online ? String(WiFi.RSSI()) : String("null"))
                     + "}";
         web.send(200, "application/json", json);
         return;
@@ -158,6 +221,11 @@ static void handle(WebExchange &web) {
     else if (homePass.length()) strlcpy(next.wifiPass, homePass.c_str(), sizeof(next.wifiPass));
     if (apPass.length()) strlcpy(next.apPass, apPass.c_str(), sizeof(next.apPass));
 
+    if (!strcmp(settings.wifiSsid, next.wifiSsid) && !strcmp(settings.wifiPass, next.wifiPass) &&
+        !strcmp(settings.apSsid, next.apSsid) && !strcmp(settings.apPass, next.apPass)) {
+        web.send(200, "text/plain", "Settings already saved.");
+        return;
+    }
     if (!haveStorage || storage.putBytes("net-v1", &next, sizeof(next)) != sizeof(next)) {
         web.send(500, "text/plain", "Could not save network settings.");
         return;

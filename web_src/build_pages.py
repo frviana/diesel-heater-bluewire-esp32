@@ -27,7 +27,10 @@ def squeeze(text):
 
 total = ztotal = 0
 for src, dst, name in PAGES:
-    body = squeeze(open(os.path.join(SRC, src), encoding='utf-8').read()).encode('utf-8')
+    source = open(os.path.join(SRC, src), encoding='utf-8').read()
+    if src == 'core.js':
+        source = open(os.path.join(SRC, 'settings.js'), encoding='utf-8').read() + '\n' + source
+    body = squeeze(source).encode('utf-8')
     z = gzip.compress(body, compresslevel=9, mtime=0)
     total += len(body); ztotal += len(z)
     with open(os.path.join(OUT, dst), 'w', encoding='utf-8', newline='\n') as f:

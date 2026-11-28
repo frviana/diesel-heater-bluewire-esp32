@@ -22,7 +22,7 @@
  *  v1.9.4
  *   - HOME-SCREEN ICON: a flame icon + web app manifest (/manifest.json,
  *     /icon-192.png, /icon-512.png, /favicon.ico) so "Add to home screen"
- *     gets a proper icon and the name "Shed Heater" instead of a blank letter.
+ *     gets a proper icon and the name "Diesel Heater" instead of a blank letter.
  *     Icon drawn in web_src/icons/icon.svg, built into web_icons.h.
  *
  *  v1.9.3
@@ -208,11 +208,10 @@ const char* WIFI_PASS = "";
 const char* HOSTNAME  = "heater";
 const char* AP_SSID   = "HeaterCtl";
 const char* AP_PASS   = "heater123";
-const char* TZ_INFO   = "PST8PDT,M3.2.0,M11.1.0";   // Pacific, for "today" and log times
 #define RGB_PIN     16       // onboard RGB LED
 #define LED_MAX     160      // LED brightness cap 0-255 (0 = LED off)
 #define DHT_PIN     32       // DHT22 room sensor data
-#define FW_VER      "2.2.1"
+#define FW_VER      "2.3.0"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -388,7 +387,9 @@ void tickHist() {
 }
 
 #include "diag.h"
+#include "clock_config.h"
 #include "network_config.h"
+#include "controller_config.h"
 #include "heater_log.h"
 
 // ---- master shut-off + keep-running check ----
@@ -585,6 +586,7 @@ void pollBlueWire() {
         if (!autoEcho) addLog(line);
     }
     if (updated || (heaterLogHadStatus && !heaterLive())) archiveHeaterStatus();
+    archiveBusFrames();
 }
 
 // ---------------- once a second: stats, alerts, history ----------------
@@ -850,7 +852,10 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":221,\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":230,\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += ",\"connection\":\""; j += NetworkConfig::connectionType(); j += '"';
+    j += ",\"monitorOnly\":"; j += ControllerConfig::monitorOnly() ? "true" : "false";
+    j += ",\"clockReady\":"; j += clockOk() ? "true" : "false";
     j += ",\"phase\":\"";  j += jsonEsc(S.phase); j += "\"";
     j += ",\"level\":";    j += S.level;
     j += ",\"run\":";      j += S.run;
@@ -929,7 +934,8 @@ void handleStatus() {
     j += ",\"left\":";      j += safeLeftS(scfg, sst, millis());
     j += ",\"ask\":";       j += sst.mtAsking ? "true" : "false";
     j += "}";
-    j += ",\"ip\":\"";     j += (NetworkConfig::hotspotRunning() ? WiFi.softAPIP().toString() : WiFi.localIP().toString()); j += "\"";
+    j += ",\"ip\":\"";     j += (server.overBle() ? (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : WiFi.softAPIP().toString())
+                                       : httpServer.client().localIP().toString()); j += "\"";
     j += ",\"log\":\"";    j += lg; j += "\"}";
     server.send(200, "application/json", j);
 }
@@ -999,6 +1005,10 @@ void handleHist() {
 }
 
 void handleCmd() {
+    if (ControllerConfig::monitorOnly() && server.arg("c") != "chamber") {
+        server.send(409, "text/plain", "Controller is in listen-only mode.");
+        return;
+    }
     diagWebHit();
     String c = server.arg("c"); c.toLowerCase();
     String out;
@@ -1108,6 +1118,25 @@ void handleTheme() {
     server.send(200, "text/plain", theme);
 }
 
+void handleNetworkSettings() { NetworkConfig::handle(server); }
+
+// Shared settings endpoints that accept writes over HTTP or a paired BLE session.
+static const struct { const char *path; void (*handle)(); } settingsRoutes[] = {
+    {"/api/network", handleNetworkSettings},
+    {"/api/network/scan", NetworkConfig::scan},
+    {"/api/time", ClockConfig::handle},
+    {"/api/controller", ControllerConfig::handle},
+    {"/api/heater-log/settings", handleHeaterLogSettings},
+};
+
+void withSettingsHeader(void (*handle)()) {
+    if (httpServer.header("X-Heater-Settings") != "1") {
+        server.send(403, "text/plain", "Open the dashboard to change settings.");
+        return;
+    }
+    handle();
+}
+
 // The dashboard uses the same assets and handlers over HTTP and BLE.
 static const struct { const char *path; void (*handle)(); } dashboardRoutes[] = {
     {"/", handleRoot},
@@ -1133,8 +1162,13 @@ void handleBleRequest(char *request, BleReply &reply) {
     char *query = strchr(path, '?');
     if (query) *query++ = 0;
     server.useBle(method, query, reply);
-    if (!strcmp(path, "/api/network")) NetworkConfig::handle(server);
-    else if (method != HTTP_GET) server.send(405, "text/plain", "Method not allowed.");
+    for (const auto &route : settingsRoutes) {
+        if (strcmp(path, route.path)) continue;
+        route.handle();
+        server.useHttp();
+        return;
+    }
+    if (method != HTTP_GET) server.send(405, "text/plain", "Method not allowed.");
     else {
         void (*handle)() = nullptr;
         for (const auto &route : dashboardRoutes) {
@@ -1157,12 +1191,14 @@ void setup() {
 
     prefs.begin("heater", false);
     loadHeaterLogLimit();
+    ClockConfig::begin();
+    ControllerConfig::begin();
     unitF      = prefs.getBool("unitF", false);
     pollPref   = prefs.getInt("poll", -1);
     histBegin();
     if (histFs && LittleFS.exists(HEATER_LOG_TEMP)) LittleFS.remove(HEATER_LOG_TEMP);
     diagBegin();
-    if (!BlueWire::begin(pollPref)) {
+    if (!BlueWire::begin(pollPref, ControllerConfig::monitorOnly(), heaterLogLevel == HeaterLogLevel::Debug)) {
         Serial.println("ERR could not initialize blue-wire bus on GPIO27");
         addLog("ERR blue-wire bus initialization failed");
     }
@@ -1194,8 +1230,16 @@ void setup() {
     httpServer.on("/apple-touch-icon.png", []() { sendIcon(ICON_192, ICON_192_LEN); });
     httpServer.on("/favicon.ico", []() { sendIcon(ICON_48, ICON_48_LEN); });
     httpServer.on("/api/heater-log", HTTP_GET, handleHeaterLog);
-    httpServer.on("/api/heater-log/settings", HTTP_GET, handleHeaterLogSettings);
-    httpServer.on("/api/heater-log/settings", HTTP_POST, handleHeaterLogSettings);
+    const char *settingsHeaders[] = {"X-Heater-Settings"};
+    httpServer.collectHeaders(settingsHeaders, 1);
+    for (const auto &route : settingsRoutes) {
+        httpServer.on(route.path, HTTP_GET, route.handle);
+        const auto handler = route.handle;
+        httpServer.on(route.path, HTTP_POST, [handler]() {
+            if (handler == handleHeaterLogSettings) handler();
+            else withSettingsHeader(handler);
+        });
+    }
     httpServer.begin();
 
     diagWatchdogOn();                              // last: from here a stuck loop restarts itself
@@ -1206,6 +1250,7 @@ void loop() {
     diagStage(DS_WEB);  httpServer.handleClient();
     BleWeb::tick(handleBleRequest);
     NetworkConfig::tick();
+    ClockConfig::tick();
     diagStage(DS_OTA);  ArduinoOTA.handle();
     diagStage(DS_BUS);  pollBlueWire();
     diagStage(DS_ROOM); room.tick();

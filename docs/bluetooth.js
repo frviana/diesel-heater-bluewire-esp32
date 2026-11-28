@@ -5,6 +5,7 @@ const textDecoder = new TextDecoder();
 const pagePaths = new Set(['/', '/burner', '/lcd', '/dash', '/history', '/diag']);
 const apiPaths = new Set(['/api/status', '/api/history', '/api/hist', '/api/cmd', '/api/unit',
   '/api/theme', '/api/auto', '/api/keep', '/logs.txt']);
+const settingsPaths = new Set(['/api/network', '/api/network/scan', '/api/time', '/api/controller', '/api/heater-log/settings']);
 
 export class BluetoothTransport {
   constructor(rx, status, data) {
@@ -112,7 +113,7 @@ function bridge(token) {
       callback(value);
     };
     pending.set(id, {resolve: finish(resolve), reject: finish(reject)});
-    send({type: 'fetch', id, path: String(path), method: options.method || 'GET'});
+    send({type: 'fetch', id, path: String(path), method: options.method || 'GET', body: options.body});
   });
   document.addEventListener('click', async event => {
     const anchor = event.target.closest('a[href]');
@@ -219,12 +220,23 @@ function initialize() {
     if (!transport || !token || event.source !== dashboard.contentWindow || message?.token !== token) return;
     if (message.type === 'navigate') { await show(message.path); return; }
     if (message.type === 'cancel') { navRequests.get(message.id)?.abort(); return; }
-    if (message.type !== 'fetch' || typeof message.path !== 'string' || message.method !== 'GET'
-        || !apiPaths.has(message.path.split('?')[0])) return;
+    if (message.type !== 'fetch' || typeof message.path !== 'string') return;
+    const path = message.path.split('?')[0];
+    const canRead = message.method === 'GET' && (apiPaths.has(path) || settingsPaths.has(path));
+    const canWrite = message.method === 'POST' && settingsPaths.has(path) && message.path === path
+      && typeof message.body === 'string' && message.body.length < 768;
+    if (!canRead && !canWrite) {
+      event.source.postMessage({token, id: message.id, error: 'This request is unavailable over Bluetooth.'}, '*');
+      return;
+    }
     const request = new AbortController();
     navRequests.set(message.id, request);
     try {
-      const {bytes, status} = await transport.request(message.path, {signal: request.signal});
+      const {bytes, status} = await transport.request(message.path, {
+        signal: request.signal,
+        method: message.method,
+        body: canWrite ? message.body : undefined
+      });
       if (message.token === token) event.source.postMessage({token, id: message.id, status, body: bytes.buffer}, '*', [bytes.buffer]);
     } catch (error) {
       if (message.token === token) event.source.postMessage({token, id: message.id, error: error.message}, '*');
@@ -255,9 +267,17 @@ function initialize() {
 
   connect.addEventListener('click', async () => {
     connect.disabled = true;
+    let stage = 'discovery';
     try {
-      if (!navigator.bluetooth) throw new Error('Open this page in a browser with Web Bluetooth support.');
-      const selected = await navigator.bluetooth.requestDevice({filters: [{services: [service]}]});
+      if (!navigator.bluetooth) {
+        throw new Error('This browser has no Web Bluetooth support. Try Chrome on Android or use the heater’s Wi-Fi dashboard.');
+      }
+      status.textContent = 'Look for HeaterCtl BLE in the browser picker.';
+      const selected = await navigator.bluetooth.requestDevice({
+        filters: [{services: [service]}, {name: 'HeaterCtl BLE'}],
+        optionalServices: [service]
+      });
+      stage = 'pairing';
       device = selected;
       selected.addEventListener('gattserverdisconnected', () => {
         if (device === selected) disconnected();
@@ -277,7 +297,11 @@ function initialize() {
     } catch (error) {
       device?.gatt?.disconnect();
       disconnected();
-      status.textContent = error.message;
+      status.textContent = stage === 'discovery' && error.name === 'NotFoundError'
+        ? 'No device was selected. Keep the heater powered nearby and choose HeaterCtl BLE in the browser picker. Wi-Fi is also available.'
+        : stage === 'pairing'
+          ? 'Could not open the Bluetooth dashboard. Retry pairing with the code from the USB serial monitor. ' + error.message
+          : error.message;
     }
   });
   disconnect.addEventListener('click', () => device?.gatt?.disconnect());

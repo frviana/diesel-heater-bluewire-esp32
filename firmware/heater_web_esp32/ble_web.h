@@ -147,9 +147,13 @@ static bool begin() {
     status->setCallbacks(&statusCallback);
     service->start();
     auto *advertising = NimBLEDevice::getAdvertising();
-    advertising->addServiceUUID(serviceId);
+    NimBLEAdvertisementData payload, scanResponse;
+    if (!payload.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP) ||
+        !payload.setCompleteServices(NimBLEUUID(serviceId)) ||
+        !scanResponse.setName("HeaterCtl BLE") ||
+        !advertising->setAdvertisementData(payload) ||
+        !advertising->setScanResponseData(scanResponse)) return false;
     advertising->enableScanResponse(true);
-    advertising->setName("HeaterCtl BLE");
     if (!advertising->start()) return false;
     printPasskey();
     return true;
