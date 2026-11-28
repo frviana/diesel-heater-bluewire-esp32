@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**ESP32-only firmware v2.0.0.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests. Validation on a physical heater is pending.
+**ESP32-only firmware v2.2.0.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests. Validation on a physical heater is pending.
 
 ![The three page styles](docs/images/page_styles.png)
 
@@ -23,6 +23,8 @@ Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for buildin
 - **Black box** (`/diag`): why it last restarted, uptime, lowest free memory, WiFi signal, last web request; watches its own loop and web server and restarts itself if they hang. An ESP32 restart never touches the heater.
 - **Three page styles** you pick from a dropdown: a burner cutaway, an OEM-style 7-segment LCD, and a car-cluster gauge. °C / °F. Home-screen icon and web manifest, so "Add to home screen" looks right.
 - **RGB LED light show** on boards that have one on GPIO16: heartbeat when idle, flickering flame that grows with the level, glow-plug throb, cooling glow, red fault flashes.
+- **Bluetooth browser access** to the same dashboard, including Wi-Fi and hotspot settings.
+- **Log downloads** from the dashboard and History page.
 - **Over-the-air updates** for the ESP32, mDNS (`http://heater.local`), and a fallback WiFi hotspot.
 
 Everything the pages need is built into the ESP32 - no internet, no app, no cloud.
@@ -79,12 +81,26 @@ Use one **10 kΩ** pull-up from **LV1 to 3V3** and one from **HV1 to regulated 5
 
 ## Setup
 
-1. Wire the BSS138 and ESP32 as shown above. When upgrading from the original setup, disconnect the Nano from the blue-wire bus and remove the UART divider before connecting GPIO27 through the BSS138.
-2. In Arduino IDE, open `firmware/heater_web_esp32/heater_web_esp32.ino` and set `WIFI_SSID` and `WIFI_PASS`. Select *ESP32 Dev Module* with the Arduino ESP32 core 3.x and install the two Adafruit sensor libraries listed above. Use a partition scheme with OTA and room for LittleFS. The default 4 MB scheme works.
-3. Upload by USB. Open Serial Monitor at 115200 baud. It prints the IP address, followed by `[blue wire]` events when the bus task starts reporting.
-4. Open the IP address or `http://heater.local` on your phone. If joining Wi-Fi fails, connect to the `HeaterCtl` hotspot (password `heater123`) and open `http://192.168.4.1`.
+1. Wire the dev-board build as shown above, or follow the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md).
+2. Install **ESP32 by Espressif Systems 3.3.11** in Arduino Boards Manager. Install **NimBLE-Arduino 2.5.2**, the **Adafruit DHT sensor library**, and **Adafruit Unified Sensor** in Library Manager. Select **ESP32 Dev Module**, **4 MB flash**, and **Minimal SPIFFS (1.9 MB APP with OTA/128 KB SPIFFS)**.
+3. Upload `firmware/heater_web_esp32/heater_web_esp32.ino` by USB. Upgrading from the old default partition layout requires a USB upload of the new partition table. Save any existing logs you want to keep from `/diag` before upgrading. LittleFS history and logs on the old layout are unavailable on the new layout.
+4. With home Wi-Fi settings blank, connect to the **HeaterCtl** hotspot with password `heater123` and open `http://192.168.4.1`. Configure home Wi-Fi and change the hotspot name and password using Bluetooth. You can also set optional home Wi-Fi defaults in the sketch before building.
 
-After the first upload, the ESP32 updates over WiFi: *Tools > Port > heater*. On Windows, set the WiFi network to Private and allow `espota.exe` through the firewall, or the upload sits at "No response from device".
+After connecting to home Wi-Fi, open `http://heater.local` or the IP printed by Serial Monitor at **115200 baud**. The hotspot is available as a fallback when the home network is unavailable. OTA updates work after the first upload with the new partition layout.
+
+ESP32 core 3.3.11 and NimBLE-Arduino 2.5.2 were used for the Bluetooth build. Core 3.3.13 ran out of instruction RAM when linking for the original ESP32.
+
+## Connect over Bluetooth
+
+1. Open [Heater Bluetooth](https://frviana.github.io/diesel-heater-bluewire-esp32/bluetooth.html) in a browser with Web Bluetooth support, such as Chrome on Android or a supported desktop. For a local desktop copy, run `python3 -m http.server 8000 --directory docs --bind 127.0.0.1` from the repository, then open `http://127.0.0.1:8000/bluetooth.html`.
+2. Choose **Connect over Bluetooth**, select **HeaterCtl BLE**, and enter the pairing code printed by the ESP32 in USB Serial Monitor at **115200 baud** if prompted.
+3. Use the dashboard directly or open **Wi‑Fi and hotspot settings**. Home Wi-Fi must be 2.4 GHz. The ESP32 stores the settings across restarts. Clear the home network name to use the hotspot. Leaving a password field blank keeps the saved password for the same network, and the **Open network** checkbox sets up a password-free home network.
+
+The page that starts the Bluetooth connection uses HTTPS or localhost. After pairing, dashboard files, controls, settings, and logs travel directly between the browser and ESP32 over BLE. The Wi-Fi connection can stay active while you use Bluetooth. Mobile browsers without Web Bluetooth support can use the Wi-Fi dashboard. [Chrome Web Bluetooth requirements](https://developer.chrome.com/docs/capabilities/bluetooth)
+
+### Download logs
+
+Select **Download logs** on the dashboard or History page. The text file includes the recent heater events and the controller’s diagnostic log. The button works over Wi-Fi and Bluetooth.
 
 ## The chamber temperature
 

@@ -147,7 +147,8 @@ function build(){
   '<svg id="cGraph" viewBox="0 0 340 124" role="img" aria-label="Chamber temperature over the last hour"></svg>'+
   '<div class="c-leg"><span><i style="background:var(--gRun)"></i>Running</span><span><i style="background:var(--gCool)"></i>Cooling</span><span><i style="background:var(--bad)"></i>Fault</span></div></div>'+
   (W.NOPOLL?'':'<button class="c-btn" id="cPoll">Chamber poll: -</button>')+
-  '<div class="c-log" id="cLog"></div>';}
+  '<div class="c-log" id="cLog"></div>'+
+  '<a class="c-btn c-hist" href="/logs.txt" download>Download logs</a>';}
  if($('uC')){$('uC').onclick=function(){setUnit('C')};$('uF').onclick=function(){setUnit('F')};}
  if($('cTheme'))$('cTheme').onchange=function(){setTheme(this.value)};
  if($('cPoll'))$('cPoll').onclick=function(){cyclePoll()};
@@ -164,7 +165,8 @@ W.cmd=function(c,n){fetch('/api/cmd?c='+c+(n!==undefined?'&n='+n:'')).then(funct
 W.setUnit=function(u){H.unit=u;H.unitHold=Date.now()+4000;render();fetch('/api/unit?u='+u).catch(function(){})};
 W.cyclePoll=function(){var p=H.j?H.j.poll:-1;if(p<0)return;cmd('chamber',p==5?30:(p==30?0:5))};
 W.mainBtn=function(){if(H.d&&H.d.action)cmd(H.d.action)};
-W.setTheme=function(t){fetch('/api/theme?t='+t).then(function(){location.href='/'}).catch(function(){location.href='/'+t})};
+function navigate(path){if(W.heaterNavigate)W.heaterNavigate(path);else location.href=path}
+W.setTheme=function(t){fetch('/api/theme?t='+t).then(function(r){if(!r.ok)throw new Error();navigate('/')}).catch(function(){navigate('/'+t)})};
 W.T=function(c){return H.unit=='F'?c*9/5+32:c};
 W.fmtT=function(c,ap){return (c===null||c===undefined)?'--':(ap?'~':'')+Math.round(T(c))};
 W.rgb=function(c){return 'rgb('+c[0]+','+c[1]+','+c[2]+')'};
@@ -387,11 +389,20 @@ function hover(e){
  var t=$('gT');t.textContent=txt;var right=px>G.x1-110;t.setAttribute('x',right?px-6:px+6);t.setAttribute('text-anchor',right?'end':'start');
 }
 
-function tick(){var ac=W.AbortController?new AbortController():null,to=setTimeout(function(){if(ac)ac.abort()},6000);
- fetch('/api/status',ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){clearTimeout(to);H.fail=0;H.j=j;if(Date.now()>H.unitHold&&j.unit)H.unit=j.unit;render()})
- .catch(function(){clearTimeout(to);H.fail=(H.fail||0)+1;if(H.fail>=3&&$('cSub')){$('cSub').textContent='can\'t reach the controller - retrying ('+H.fail+')';$('cSub').style.color='var(--warn)'}})}
-function hist(){fetch('/api/history').then(function(r){return r.json()}).then(function(h){H.hist=h;drawGraph();drawRoom()}).catch(function(){})}
+var statusBusy=false,historyBusy=false;
+function tick(){
+ if(statusBusy)return;statusBusy=true;
+ var ac=W.AbortController?new AbortController():null,to=setTimeout(function(){if(ac)ac.abort()},W.heaterNavigate?15000:6000);
+ fetch('/api/status',ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){H.fail=0;H.j=j;if(Date.now()>H.unitHold&&j.unit)H.unit=j.unit;render()})
+ .catch(function(){H.fail=(H.fail||0)+1;if(H.fail>=3&&$('cSub')){$('cSub').textContent='can\'t reach the controller - retrying ('+H.fail+')';$('cSub').style.color='var(--warn)'}})
+ .finally(function(){clearTimeout(to);statusBusy=false});
+}
+function hist(){
+ if(historyBusy)return;historyBusy=true;
+ fetch('/api/history').then(function(r){return r.json()}).then(function(h){H.hist=h;drawGraph();drawRoom()})
+ .catch(function(){}).finally(function(){historyBusy=false});
+}
 W.tick=tick;
 build();render();tick();hist();
-setInterval(tick,2000);setInterval(hist,15000);
+setInterval(tick,W.heaterNavigate?3000:2000);setInterval(hist,15000);
 })();

@@ -165,21 +165,22 @@
  *    GPIO32 <- DHT22 data   3.3V -> DHT22 +   GND -> DHT22 -
  *
  *  SETUP
- *    1. Put your WiFi password in WIFI_PASS below - same one as before.
+ *    1. Configure Wi-Fi through the Bluetooth page or set the optional defaults below.
  *    2. Upload by USB, or over WiFi: Tools > Port > network port "heater".
  *    3. Phone: the IP the Serial Monitor prints (115200), or http://heater.local
  *       If WiFi fails it makes hotspot "HeaterCtl" / heater123 / http://192.168.4.1
  *
  *  The web pages live in the web_*.h tabs next to this file (gzipped - edit
- *  page_sources and run build_pages.py to change them).
+ *  web_src and run build_pages.py to change them).
  *  Libraries (Library Manager): Adafruit "DHT sensor library" + "Adafruit
- *  Unified Sensor".
- *  Everything else is built into the ESP32 core.
+ *  Unified Sensor", plus NimBLE-Arduino.
  * ============================================================================
  */
 
 #include <WiFi.h>
 #include <WebServer.h>
+#include "web_exchange.h"
+#include "ble_web.h"
 #include <ESPmDNS.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
@@ -202,8 +203,8 @@
 #include "bluewire.h"
 
 // ---------------- CONFIG ----------------
-const char* WIFI_SSID = "YOUR_WIFI_NAME";
-constexpr char WIFI_PASS[] = "CHANGE_ME";   // <- your WiFi password (the sketch won't compile until it's in)
+const char* WIFI_SSID = "";  // optional defaults, superseded by saved settings
+const char* WIFI_PASS = "";
 const char* HOSTNAME  = "heater";
 const char* AP_SSID   = "HeaterCtl";
 const char* AP_PASS   = "heater123";
@@ -211,10 +212,7 @@ const char* TZ_INFO   = "PST8PDT,M3.2.0,M11.1.0";   // Pacific, for "today" and 
 #define RGB_PIN     16       // onboard RGB LED
 #define LED_MAX     160      // LED brightness cap 0-255 (0 = LED off)
 #define DHT_PIN     32       // DHT22 room sensor data
-#define FW_VER      "2.0.0"
-// Stops an OTA upload that would leave the ESP32 unable to get back on WiFi.
-constexpr bool notSet(const char *s) { return !s[0] || (s[0]=='C' && s[1]=='H' && s[2]=='A' && s[3]=='N' && s[4]=='G' && s[5]=='E' && s[6]=='_' && s[7]=='M' && s[8]=='E'); }
-static_assert(!notSet(WIFI_PASS), "Put your WiFi password in WIFI_PASS near the top of the sketch");
+#define FW_VER      "2.2.0"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -254,7 +252,8 @@ float chamberC(int raw, bool &approx) {
 }
 // ------------------------------------------------------
 
-WebServer server(80);
+WebServer httpServer(80);
+WebExchange server(httpServer);
 Preferences prefs;
 bool unitF = false;               // page shows F instead of C (saved)
 int  pollPref = -1;               // chamber poll seconds the user picked (-1 = bus default)
@@ -387,6 +386,7 @@ void tickHist() {
 }
 
 #include "diag.h"
+#include "network_config.h"
 
 // ---- master shut-off + keep-running check ----
 SafeCfg scfg;
@@ -784,7 +784,7 @@ void ledTick(bool force = false) {
     uint8_t r = 0, g = 0, b = 0;
     if (LED_MAX > 0) {
         LedIn in;
-        in.wifi   = (WiFi.getMode() == WIFI_AP) ? 2 : (WiFi.status() == WL_CONNECTED ? 1 : 0);
+        in.wifi   = NetworkConfig::hotspotRunning() ? 2 : (WiFi.status() == WL_CONNECTED ? 1 : 0);
         in.link   = !linkStale();
         in.heater = heaterLive();
         in.st     = S.state == "OFF" ? 'O' : S.state == "RUN" ? 'R' : S.state == "COOL" ? 'C' : S.state == "FAULT" ? 'F' : 'U';
@@ -845,7 +845,7 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":195,\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":220,\"state\":\""; j += jsonEsc(S.state); j += "\"";
     j += ",\"phase\":\"";  j += jsonEsc(S.phase); j += "\"";
     j += ",\"level\":";    j += S.level;
     j += ",\"run\":";      j += S.run;
@@ -924,7 +924,7 @@ void handleStatus() {
     j += ",\"left\":";      j += safeLeftS(scfg, sst, millis());
     j += ",\"ask\":";       j += sst.mtAsking ? "true" : "false";
     j += "}";
-    j += ",\"ip\":\"";     j += (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP().toString() : WiFi.localIP().toString()); j += "\"";
+    j += ",\"ip\":\"";     j += (NetworkConfig::hotspotRunning() ? WiFi.softAPIP().toString() : WiFi.localIP().toString()); j += "\"";
     j += ",\"log\":\"";    j += lg; j += "\"}";
     server.send(200, "application/json", j);
 }
@@ -1103,6 +1103,44 @@ void handleTheme() {
     server.send(200, "text/plain", theme);
 }
 
+// The dashboard uses the same assets and handlers over HTTP and BLE.
+static const struct { const char *path; void (*handle)(); } dashboardRoutes[] = {
+    {"/", handleRoot},
+    {"/burner", []() { sendPage("burner"); }},
+    {"/lcd", []() { sendPage("lcd"); }},
+    {"/dash", []() { sendPage("dash"); }},
+    {"/history", []() { sendGz("text/html", PAGE_HIST, PAGE_HIST_LEN); }},
+    {"/core.js", handleCore},
+    {"/diag", handleDiag},
+    {"/logs.txt", handleLogDownload},
+    {"/api/status", handleStatus}, {"/api/history", handleHistory}, {"/api/hist", handleHist},
+    {"/api/cmd", handleCmd}, {"/api/unit", handleUnit}, {"/api/theme", handleTheme},
+    {"/api/auto", handleAuto}, {"/api/keep", handleKeep},
+};
+
+void handleBleRequest(char *request, BleReply &reply) {
+    if ((request[0] != 'G' && request[0] != 'P') || request[1] != '/') {
+        reply.status = 400;
+        return;
+    }
+    HTTPMethod method = request[0] == 'P' ? HTTP_POST : HTTP_GET;
+    char *path = request + 1;
+    char *query = strchr(path, '?');
+    if (query) *query++ = 0;
+    server.useBle(method, query, reply);
+    if (!strcmp(path, "/api/network")) NetworkConfig::handle(server);
+    else if (method != HTTP_GET) server.send(405, "text/plain", "Method not allowed.");
+    else {
+        void (*handle)() = nullptr;
+        for (const auto &route : dashboardRoutes) {
+            if (!strcmp(path, route.path)) { handle = route.handle; break; }
+        }
+        if (handle) handle();
+        else server.send(404, "text/plain", "Not found.");
+    }
+    server.useHttp();
+}
+
 // ---------------- SETUP ----------------
 void setup() {
     Serial.begin(115200);
@@ -1132,27 +1170,8 @@ void setup() {
     diagBegin();
     room.begin(DHT_PIN);
 
-    WiFi.mode(WIFI_STA);
-    WiFi.setSleep(false);                          // v1.9.3: no modem sleep - phones couldn't find it (missed ARP)
-    WiFi.setHostname(HOSTNAME);
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
-    Serial.print("Joining "); Serial.print(WIFI_SSID);
-    unsigned long t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) {
-        for (int i = 0; i < 25; i++) { delay(20); ledTick(); }       // keep the LED animating
-        Serial.print('.');
-    }
-    if (WiFi.status() == WL_CONNECTED) {
-        Serial.println(); Serial.print("IP: "); Serial.println(WiFi.localIP());
-        configTzTime(TZ_INFO, "pool.ntp.org", "time.nist.gov");
-        addLog("WiFi " + WiFi.localIP().toString());
-    } else {
-        Serial.println("\nWiFi failed - starting hotspot");
-        WiFi.mode(WIFI_AP);
-        WiFi.softAP(AP_SSID, AP_PASS);
-        Serial.print("AP IP: "); Serial.println(WiFi.softAPIP());
-        addLog("AP mode " + WiFi.softAPIP().toString());
-    }
+    NetworkConfig::begin();
+    if (!BleWeb::begin()) Serial.println("Bluetooth could not start.");
     if (MDNS.begin(HOSTNAME)) Serial.println("mDNS: http://heater.local");
 
     ArduinoOTA.setHostname(HOSTNAME);
@@ -1160,35 +1179,23 @@ void setup() {
     ArduinoOTA.onProgress([](unsigned int, unsigned int) { diagOtaTick(); });
     ArduinoOTA.begin();
 
-    server.on("/", handleRoot);
-    server.on("/burner", []() { sendPage("burner"); });
-    server.on("/lcd",    []() { sendPage("lcd"); });
-    server.on("/dash",   []() { sendPage("dash"); });
-    server.on("/history", []() { sendGz("text/html", PAGE_HIST, PAGE_HIST_LEN); });
-    server.on("/api/hist", handleHist);
-    server.on("/api/ping", handlePing);
-    server.on("/diag", handleDiag);
-    server.on("/core.js", handleCore);
-    server.on("/manifest.json", handleManifest);
-    server.on("/icon-192.png", []() { sendIcon(ICON_192, ICON_192_LEN); });
-    server.on("/icon-512.png", []() { sendIcon(ICON_512, ICON_512_LEN); });
-    server.on("/apple-touch-icon.png", []() { sendIcon(ICON_192, ICON_192_LEN); });
-    server.on("/favicon.ico", []() { sendIcon(ICON_48, ICON_48_LEN); });
-    server.on("/api/status", handleStatus);
-    server.on("/api/history", handleHistory);
-    server.on("/api/cmd", handleCmd);
-    server.on("/api/unit", handleUnit);
-    server.on("/api/theme", handleTheme);
-    server.on("/api/auto", handleAuto);
-    server.on("/api/keep", handleKeep);
-    server.begin();
+    for (const auto &route : dashboardRoutes) httpServer.on(route.path, route.handle);
+    httpServer.on("/api/ping", handlePing);
+    httpServer.on("/manifest.json", handleManifest);
+    httpServer.on("/icon-192.png", []() { sendIcon(ICON_192, ICON_192_LEN); });
+    httpServer.on("/icon-512.png", []() { sendIcon(ICON_512, ICON_512_LEN); });
+    httpServer.on("/apple-touch-icon.png", []() { sendIcon(ICON_192, ICON_192_LEN); });
+    httpServer.on("/favicon.ico", []() { sendIcon(ICON_48, ICON_48_LEN); });
+    httpServer.begin();
 
     diagWatchdogOn();                              // last: from here a stuck loop restarts itself
 }
 
 void loop() {
     diagLoopStart();
-    diagStage(DS_WEB);  server.handleClient();
+    diagStage(DS_WEB);  httpServer.handleClient();
+    BleWeb::tick(handleBleRequest);
+    NetworkConfig::tick();
     diagStage(DS_OTA);  ArduinoOTA.handle();
     diagStage(DS_BUS);  pollBlueWire();
     diagStage(DS_ROOM); room.tick();

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heater Bluetooth</title>
+<style>
+:root{color-scheme:dark;background:#0d1117;color:#e8edf2;font:16px system-ui,sans-serif;--line:#35404e;--panel:#161c24;--accent:#ff9853}
+body{margin:0}
+header{padding:16px;max-width:44rem;margin:auto;box-sizing:border-box}
+h1{font-size:1.35rem;margin:0}
+header p{margin:.65rem 0;line-height:1.45}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px 12px}
+button{cursor:pointer;min-height:42px}
+button:disabled{opacity:.6;cursor:default}
+#connect{color:#201204;background:var(--accent);font-weight:700}
+summary{cursor:pointer;color:var(--accent);padding:8px 0}
+form{display:grid;gap:12px;margin-top:8px}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0;display:grid;gap:10px}
+label{display:grid;gap:5px}
+.check{display:flex;align-items:center}
+small,#status,#network-result{color:#bac5d2}
+#dashboard{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;display:block}
+[hidden]{display:none!important}
+</style>
+<script type="module" src="bluetooth.js"></script>
+</head>
+<body>
+<header>
+  <h1>Heater Bluetooth</h1>
+  <p id="instructions">Select HeaterCtl BLE and enter the pairing code shown on the ESP32’s USB Serial Monitor at 115200 baud.</p>
+  <div class="actions">
+    <button id="connect" type="button">Connect over Bluetooth</button>
+    <button id="disconnect" type="button" hidden>Disconnect</button>
+    <span id="status" role="status"></span>
+  </div>
+  <details id="network" hidden>
+    <summary>Wi‑Fi and hotspot settings</summary>
+    <form id="network-form">
+      <fieldset disabled>
+        <legend>Home Wi‑Fi (2.4 GHz)</legend>
+        <label>Network name <input name="homeSsid" maxlength="32" autocomplete="off"></label>
+        <label>Password <input type="password" name="homePass" maxlength="63" autocomplete="new-password"></label>
+        <label class="check"><input type="checkbox" name="homeOpen" value="1"> Open network</label>
+        <small>Leave the password blank to keep it for the same network. Clear the network name to use hotspot mode.</small>
+      </fieldset>
+      <fieldset disabled>
+        <legend>ESP32 hotspot</legend>
+        <label>Network name <input name="hotspotSsid" maxlength="32" required autocomplete="off"></label>
+        <label>New password <input type="password" name="hotspotPass" minlength="8" maxlength="63" autocomplete="new-password"></label>
+        <small>Leave the password blank to keep it.</small>
+      </fieldset>
+      <div class="actions">
+        <button id="save" type="submit" disabled>Save network settings</button>
+        <span id="network-result" role="status"></span>
+      </div>
+    </form>
+  </details>
+</header>
+<iframe id="dashboard" title="Heater dashboard" sandbox="allow-scripts allow-downloads" referrerpolicy="no-referrer" hidden></iframe>
+</body>
+</html>

@@ -55,7 +55,7 @@ struct {
     // self-check
     WiFiClient cli; uint8_t scState = 0; uint32_t scAt = 0, scNext = 60000; uint8_t scFails = 0; bool scArmed = false; uint32_t scOk = 0;
     // wifi
-    uint32_t wifiLostMs = 0, wifiRetryMs = 0, apTryMs = 0; uint16_t drops = 0; int8_t rssiMin = 0;
+    uint32_t wifiLostMs = 0; uint16_t drops = 0; int8_t rssiMin = 0;
     // memory warnings
     bool lowHeapLogged = false, lowBlockLogged = false;
     uint32_t dayStartS = 0; int lastDay = -1;
@@ -217,27 +217,20 @@ void diagTick() {
     if (heap < 40000 && !DG.lowHeapLogged) { DG.lowHeapLogged = true; diagWrite("LOW MEMORY: " + String(heap / 1024) + " KB free"); }
     if (block < 12000 && !DG.lowBlockLogged) { DG.lowBlockLogged = true; diagWrite("MEMORY BROKEN UP: biggest free block " + String(block / 1024) + " KB"); }
 
-    // WiFi
-    if (WiFi.getMode() == WIFI_STA || WiFi.getMode() == WIFI_AP_STA) {
-        if (WiFi.status() == WL_CONNECTED) {
-            int8_t r = WiFi.RSSI(); rtcD.rssi = r; if (r < DG.rssiMin || !DG.rssiMin) DG.rssiMin = r;
-            if (DG.wifiLostMs) {
-                diagWrite("WiFi back after " + diagDur((now - DG.wifiLostMs) / 1000) + ", " + WiFi.localIP().toString() + ", " + String(r) + " dBm");
-                addLog("WiFi back " + WiFi.localIP().toString());
-                DG.wifiLostMs = 0;
-            }
-        } else if (WiFi.getMode() == WIFI_STA) {
-            if (!DG.wifiLostMs) {
-                DG.wifiLostMs = now ? now : 1; DG.wifiRetryMs = now; DG.drops++; rtcD.wifiDrops = DG.drops;
-                diagWrite("WiFi LOST (signal was " + String(rtcD.rssi) + " dBm)");
-            } else if (now - DG.wifiRetryMs > 30000) { DG.wifiRetryMs = now; WiFi.reconnect(); }
-            if (now - DG.wifiLostMs > 600000UL) diagRestart(DW_WIFI, "WiFi gone for 10 min");
+    // Connection and fallback policy is in NetworkConfig.
+    if (WiFi.status() == WL_CONNECTED) {
+        int8_t r = WiFi.RSSI();
+        if (r < DG.rssiMin || !DG.rssiMin) DG.rssiMin = r;
+        rtcD.rssi = r;
+        if (DG.wifiLostMs) {
+            diagWrite("WiFi back after " + diagDur((now - DG.wifiLostMs) / 1000) + ", " + WiFi.localIP().toString());
+            DG.wifiLostMs = 0;
         }
-    }
-    // on the hotspot: keep trying the home WiFi
-    if (WiFi.getMode() == WIFI_AP || WiFi.getMode() == WIFI_AP_STA) {
-        if (WiFi.getMode() == WIFI_AP_STA && WiFi.status() == WL_CONNECTED) diagRestart(DW_HOTSPOT, "home WiFi is back - leaving the hotspot");
-        if (now - DG.apTryMs > 300000UL) { DG.apTryMs = now; WiFi.mode(WIFI_AP_STA); WiFi.begin(WIFI_SSID, WIFI_PASS); }
+    } else if (rtcD.rssi && !DG.wifiLostMs) {
+        DG.wifiLostMs = now ? now : 1;
+        DG.drops++;
+        rtcD.wifiDrops = DG.drops;
+        diagWrite("WiFi LOST (signal was " + String(rtcD.rssi) + " dBm)");
     }
     diagSelfCheck();
 
@@ -260,8 +253,10 @@ void diagTick() {
 void handlePing() { server.send(200, "text/plain", "ok"); }
 
 // /diag - live numbers + the black-box log, newest first
-void handleDiag() {
+void sendDiagnostics(bool download) {
     diagWebHit();
+    if (download) server.sendHeader("Content-Disposition", "attachment; filename=heater-logs.txt");
+    server.sendHeader("Cache-Control", "no-store");
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, "text/plain; charset=utf-8", "");
     String h = "SHED HEATER v" FW_VER " - diagnostics\n";
@@ -284,5 +279,15 @@ void handleDiag() {
             server.sendContent(out);
         } else server.sendContent("(no log yet)\n");
     } else server.sendContent("(no flash storage)\n");
+    if (download) {
+        server.sendContent("\n--- heater events, newest first ---\n");
+        for (uint8_t i = 0; i < LOG_N; i++) {
+            const String &event = eventLog[(logHead + LOG_N - 1 - i) % LOG_N];
+            if (event.length()) server.sendContent(event + '\n');
+        }
+    }
     server.sendContent("");
 }
+
+void handleDiag() { sendDiagnostics(false); }
+void handleLogDownload() { sendDiagnostics(true); }

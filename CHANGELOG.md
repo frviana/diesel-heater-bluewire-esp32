@@ -2,6 +2,12 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.2.0
+- The browser can load and control the heater dashboard over paired Bluetooth Low Energy.
+- Home Wi-Fi credentials and the fallback hotspot name and password can be changed over Bluetooth and persist across restarts.
+- Download recent heater events and the diagnostic log from the dashboard over Wi-Fi or Bluetooth.
+- The Bluetooth build uses two 1.9 MB OTA partitions on 4 MB ESP32 boards.
+
 ## v2.0.0
 - The ESP32 reads and writes the blue-wire bus on GPIO27 through a BSS138 level converter. A dedicated bus task handles GPIO pulse capture, RMT transmission, and OEM display coexistence.
 - The existing web pages, controls, automation, and status API now use the on-board bus task.
