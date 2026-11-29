@@ -211,7 +211,7 @@ const char* AP_PASS   = "heater123";
 #define RGB_PIN     16       // onboard RGB LED
 #define LED_MAX     160      // LED brightness cap 0-255 (0 = LED off)
 #define DHT_PIN     32       // DHT22 room sensor data
-#define FW_VER      "2.3.0"
+#define FW_VER      "2.3.1"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -698,6 +698,7 @@ void tickAuto() {
     if (millis() - lastAutoMs < 5000) return;
     lastAutoMs = millis();
     unsigned long now = millis();
+    if (heaterLive() && S.phase == "THERMO") return;   // the LCD owns the heat setting
     bool lit = heaterLive() && S.state == "RUN" && S.phase == "RUN";
 
     // level changed by hand (page button or the heater's display)? that becomes the new base
@@ -852,7 +853,7 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":230,\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":231,\"state\":\""; j += jsonEsc(S.state); j += "\"";
     j += ",\"connection\":\""; j += NetworkConfig::connectionType(); j += '"';
     j += ",\"monitorOnly\":"; j += ControllerConfig::monitorOnly() ? "true" : "false";
     j += ",\"clockReady\":"; j += clockOk() ? "true" : "false";
@@ -1016,6 +1017,7 @@ void handleCmd() {
     else if (c == "off")   out = "OFF";
     else if (c == "up")    out = "UP";
     else if (c == "down")  out = "DOWN";
+    else if (c == "manual") out = "MANUAL";
     else if (c == "level") {
         int n = server.arg("n").toInt();
         if (n < 1 || n > 6) { server.send(400, "text/plain", "level 1-6"); return; }

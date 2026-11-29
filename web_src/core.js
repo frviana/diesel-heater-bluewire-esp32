@@ -10,6 +10,7 @@ var PH={IDLE:['OFF','Standby'],START:['STARTING','Start requested'],FAN:['FAN UP
  PREHEAT:['PREHEAT','Glow plug heating'],IGNITION:['IGNITION','Fuel on, lighting'],RUN:['RUN','Burning'],
  SHUTDOWN:['SHUTDOWN','Fuel off, burning out'],CLEARING:['CLEARING','Glow plug clearing the chamber'],
  PURGE:['PURGE','Fan cooling the chamber'],COOL:['COOLING','Cooling down'],FAULT:['FAULT','Stopped on a fault'],
+ THERMO:['THERMOSTAT','LCD is setting the heat from its own sensor'],
  UNK:['WAITING','Waiting for the heater']};
 W.PH=PH;
 
@@ -185,7 +186,11 @@ function build(){
  if(g){g.addEventListener('pointermove',hover);g.addEventListener('pointerdown',hover);g.addEventListener('pointerleave',function(){hover(null)});}
 }
 
-W.cmd=function(c,n){if(H.j&&H.j.monitorOnly&&c!='chamber')return;fetch('/api/cmd?c='+c+(n!==undefined?'&n='+n:'')).then(function(){setTimeout(tick,300)}).catch(function(){})};
+W.cmd=function(c,n){
+ if(H.j&&H.j.monitorOnly&&c!='chamber')return;
+ if(H.d&&H.d.lcdThermo&&(c=='up'||c=='down'||c=='level'))return;
+ fetch('/api/cmd?c='+c+(n!==undefined?'&n='+n:'')).then(function(){setTimeout(tick,300)}).catch(function(){});
+};
 W.setUnit=function(u){H.unit=u;H.unitHold=Date.now()+4000;render();fetch('/api/unit?u='+u).catch(function(){})};
 W.cyclePoll=function(){var p=H.j?H.j.poll:-1;if(p<0)return;cmd('chamber',p==5?30:(p==30?0:5))};
 W.mainBtn=function(){if(H.d&&H.d.action)cmd(H.d.action)};
@@ -219,15 +224,16 @@ function derive(j){
  d.off=st=='OFF';d.run=st=='RUN';d.cool=st=='COOL';d.fault=st=='FAULT';
  d.fan=!d.dead&&!!j.run;d.glow=!d.dead&&!!j.glow;d.pump=!d.dead&&!!j.pump;
  var ph=d.dead?'UNK':(j.phase||guess(st,d.fan,d.pump,d.glow));d.phase=ph;
- d.starting=d.run&&ph!='RUN';
+ d.lcdThermo=ph=='THERMO';
+ d.starting=d.run&&ph!='RUN'&&!d.lcdThermo;
  d.burn=d.run&&d.pump;
- d.level=d.run?j.level:0;
+ d.level=d.run&&!d.lcdThermo?j.level:0;
  d.c=(d.dead||j.chamberC===null||j.chamberC===undefined)?null:j.chamberC;d.approx=!!j.approx;
  d.ecode=(d.fault&&j.ecode>=0)?j.ecode:-1;
  d.ecodeStr=d.ecode>=0?'E-'+pad(d.ecode):'';
  var p=PH[ph]||PH.UNK;
- d.label=d.dead?d.dead:ph=='RUN'?'RUN · L'+d.level:(d.fault&&d.ecodeStr)?'FAULT '+d.ecodeStr:p[0];
- d.desc=d.dead?(j.stale?'No data from the blue-wire task':'Heater not answering'):ph=='RUN'?'Burning at level '+d.level:
+ d.label=d.dead?d.dead:d.lcdThermo?'THERMOSTAT':ph=='RUN'?'RUN · L'+d.level:(d.fault&&d.ecodeStr)?'FAULT '+d.ecodeStr:p[0];
+ d.desc=d.dead?(j.stale?'No data from the blue-wire task':'Heater not answering'):d.lcdThermo?'LCD is setting the heat. Stop, or switch to manual to set the level.':ph=='RUN'?'Burning at level '+d.level:
   d.fault?(d.ecodeStr?'Fault '+d.ecodeStr+' · ':'')+(j.bridge>=12?'tap START to clear':'clear it on the heater display'):p[1];
  d.canClear=!j.monitorOnly&&d.fault&&j.bridge>=12;
  d.action=d.dead||j.monitorOnly?null:d.off?'on':d.run?'off':d.canClear?'on':null;
@@ -370,6 +376,19 @@ function render(){
  if($('cPoll'))$('cPoll').textContent=j.poll<0?'Chamber poll: needs bridge v1.1+':'Chamber poll: '+(j.poll>0?'every '+j.poll+'s':'off')+' (tap to change)';
  if($('cLog'))$('cLog').textContent=j.log;
  try{if(W.draw)W.draw(j,d)}catch(e){if(W.console)console.log(e)}
+ var mb=$('bToManual');
+ if(!mb){
+  mb=doc.createElement('button');mb.id='bToManual';mb.className='c-btn';mb.type='button';
+  mb.textContent='Switch to manual';mb.onclick=function(){cmd('manual')};
+  var host=$('common');
+  if(host)host.insertBefore(mb,host.firstChild);
+ }
+ mb.hidden=!d.lcdThermo||!!j.monitorOnly;
+ [].forEach.call(doc.querySelectorAll('button'),function(b){
+  var oc=b.getAttribute('onclick')||'';
+  if(oc.indexOf("cmd('level")<0&&oc.indexOf("cmd('up")<0&&oc.indexOf("cmd('down")<0)return;
+  b.disabled=!!(d.lcdThermo||j.monitorOnly);
+ });
 }
 W.render=render;
 

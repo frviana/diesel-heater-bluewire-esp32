@@ -4,7 +4,7 @@ Runs the ESP32 pulse decoder and bus scheduler or the original Nano sketch on a 
 
 ```sh
 g++ -std=c++17 -O1 -DESP32_BRIDGE -I. -o bus_sim bus_sim.cpp
-for scenario in A B C D E F G H I J K; do
+for scenario in A B C D E F G H I J K L; do
     ./bus_sim "$scenario" || exit 1
 done
 ```
@@ -24,5 +24,6 @@ Omit `-DESP32_BRIDGE` to run the original Nano sketch with scenarios A–H.
 | I | no display, chamber poll off |
 | J | display starts the heater after the ESP32 queues START |
 | K | standalone mode loses heater replies before a START request |
+| L | LCD thermostat already lit: level refused, switch to manual, then stop |
 
 The heater model is simplified (phase timing is shortened) - it checks the bus timing and the bridge's decoding, not the heater.

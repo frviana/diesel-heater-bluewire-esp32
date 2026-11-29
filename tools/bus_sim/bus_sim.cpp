@@ -85,6 +85,7 @@ static std::vector<Frame> frames;
 struct Cmd { uint64_t t; std::string s; };
 static std::vector<Cmd> cmds; static size_t cmdIdx = 0;
 static bool quietStatus = true; static uint64_t lastStatusPrint = 0;
+static int sawThermo = 0, sawLevelErr = 0;
 struct Reply { uint64_t reqEnd; uint8_t req; uint16_t word; };
 static std::vector<Reply> replies;
 
@@ -92,6 +93,8 @@ void SerialMock::emit() {
     size_t p;
     while ((p = out.find('\n')) != std::string::npos) {
         std::string line = out.substr(0, p); out.erase(0, p + 1);
+        if (line.find("THERMO") != std::string::npos) sawThermo++;
+        if (line.find("ERR LCD thermostat") != std::string::npos) sawLevelErr++;
         if (line.rfind("S,", 0) == 0 && quietStatus) { if (simUs - lastStatusPrint < 5000000) continue; lastStatusPrint = simUs; }
         printf("%8.3f  %s\n", simUs / 1e6, line.c_str());
     }
@@ -143,7 +146,7 @@ void scheduleFrame(int src, uint64_t t0, uint32_t val, int bits) {
 }
 // ---- heater model (v1.2: start/stop phases, standby volts, fault) ----
 // state 0 idle, 1 running, 2 cooling, 3 fault
-struct { int state = 0; int level = 3; uint64_t since = 0, coolUntil = 0, txS = 0, txE = 0; bool mute = false; int volts = 12; } htr;
+struct { int state = 0; int level = 3; uint64_t since = 0, coolUntil = 0, txS = 0, txE = 0; bool mute = false; bool thermo = false; int volts = 12; } htr;
 uint64_t faultAt = UINT64_MAX;
 uint16_t status(uint64_t now) {
     uint64_t dt = now - htr.since;
@@ -175,7 +178,11 @@ void heaterGotRequest(uint8_t b, uint64_t tEnd) {
         }
         if (b == 0x5C && htr.state == 1 && htr.level < 6) htr.level++;
         if (b == 0x5B && htr.state == 1 && htr.level > 1) htr.level--;
-        r = status(tEnd);
+        if (b == 0x5E && htr.thermo) { htr.thermo = false; htr.state = 1; htr.level = 3; htr.since = tEnd - 20000000; }
+        if (htr.thermo && b == 0x8F) r = 0x93B9;
+        else if (htr.thermo && b == 0x59) r = 0xAFFA;
+        else if (htr.thermo && b == 0x54) r = 0x5FF3;
+        else r = status(tEnd);
     }
     htr.txS = tEnd + 2000; htr.txE = htr.txS + 30000 + 16 * 12050;
     scheduleFrame(HTR, htr.txS, r, 16);
@@ -205,6 +212,7 @@ int main(int argc, char **argv) {
     for (uint64_t t = 300000; t < 69000000; t += 1000000) {
         if (t < lcdOn || t >= lcdOff) continue;
         uint8_t b = 0x59; if (chamberPage) { b = alt ? 0x50 : 0x59; alt = !alt; }
+        if (sc == 'L') { static const uint8_t cyc[] = {0x59, 0x8F, 0x50, 0x54}; b = cyc[(t / 1000000) % 4]; }
         if (sc == 'J' && t == 2300000) b = 0x5D;
         scheduleFrame(LCDS, t, b, 8);
     }
@@ -222,6 +230,11 @@ int main(int argc, char **argv) {
         cmds.push_back({2000000, "ON"});
     } else if (sc == 'K') {
         cmds.push_back({18000000, "ON"});
+    } else if (sc == 'L') {   // LCD thermostat already lit: level refused, MANUAL, then OFF
+        htr.thermo = true; htr.state = 1; htr.since = 0;
+        cmds.push_back({8000000, "LEVEL 3"});
+        cmds.push_back({20000000, "MANUAL"});
+        cmds.push_back({45000000, "OFF"});
     } else {
     cmds.push_back({6000000, "ON"});
     cmds.push_back({14000000, "LEVEL 5"});
@@ -272,6 +285,7 @@ int main(int argc, char **argv) {
     if (expectedSilence && nanoCmd) return 1;
     if (sc == 'H' && (htr.state != 0 || nanoCmd != 2)) return 1;
     if (sc == 'J' && (htr.state != 1 || nanoCmd)) return 1;
+    if (sc == 'L' && (htr.state != 0 || htr.level != 3 || htr.thermo || nanoCmd != 2 || !sawThermo || !sawLevelErr)) return 1;
 #endif
     return 0;
 }

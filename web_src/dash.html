@@ -116,11 +116,11 @@ function draw(j,d){
  $('needle').style.transform='rotate('+n1(has?ang(T(d.c)):ang(0))+'deg)';
  $('gauge').setAttribute('aria-label','Chamber temperature gauge, '+(has?fmtT(d.c,d.approx)+u:'no reading'));
  lamp('GLOW',d.glow,'#ffb000');lamp('FAN',d.fan,'#3ddc84');lamp('PUMP',d.pump,'#ffb000');lamp('FAULT',d.fault,'#ff3b30');lamp('LINK',!j.stale,'#4da3ff');
- var t=d.dead?d.dead+' · '+d.desc.toUpperCase():d.off?'OFF · '+(d.volts?d.volts+' V ':'')+'STANDBY':
+ var t=d.dead?d.dead+' · '+d.desc.toUpperCase():d.lcdThermo?'THERMOSTAT · LCD SETS THE HEAT':d.off?'OFF · '+(d.volts?d.volts+' V ':'')+'STANDBY':
   d.run&&!d.starting?'RUN · LV '+d.level+' · '+(j.mode=='PB'?'PIGGYBACK':'STANDALONE'):d.fault?'FAULT'+(d.ecodeStr?' · '+d.ecodeStr:'')+(d.canClear?' · START CLEARS':''):
   d.label+' · '+d.desc.toUpperCase();
  $('lcd').textContent=t;$('lcd').style.color=d.fault||d.dead?'#ff8a80':'#7fe3ff';
- $('lvT').textContent=d.run?String(d.level):'-';
+ $('lvT').textContent=d.lcdThermo?'LCD':d.run?String(d.level):'-';
  var ks=$('leds').children;
  for(var i=0;i<ks.length;i++){var lit=d.run&&i<d.level;ks[i].style.background=lit?LEDC[i]:'#16191e';ks[i].style.boxShadow=lit?'0 0 8px '+LEDC[i]:'none'}
  var sOn=d.action=='on',xOn=d.action=='off',bs=$('bStart'),bx=$('bStop');
@@ -129,5 +129,5 @@ function draw(j,d){
  bx.disabled=!xOn;bx.style.background=xOn?'#3a1210':'#130d0d';bx.style.borderColor=xOn?'#ff3b30':'#2a1a1a';bx.style.color=xOn?'#ffb3ad':'#8a6460';
 }
 </script>
-<script src="/core.js?v=230"></script>
+<script src="/core.js?v=231"></script>
 </body></html>
