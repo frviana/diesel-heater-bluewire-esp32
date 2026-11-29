@@ -14,6 +14,7 @@ constexpr uint8_t B_CHAMBER = 0x50;
 constexpr uint8_t M_POWER = 0x04;
 constexpr uint8_t M_DOWN = 0x02;
 constexpr uint8_t M_UP = 0x05;
+constexpr uint8_t M_MANUAL = 0x07;   // 0x59 ^ 0x07 = 0x5E, the LCD's thermostat-to-manual byte
 constexpr uint32_t BOOT_LISTEN_MS = 2500;
 constexpr uint32_t LCD_TIMEOUT_MS = 3000;
 constexpr uint32_t OWN_REPLY_MS = 600;
@@ -37,6 +38,7 @@ struct {
     uint8_t  volts = 0;            // supply volts, only sent while idle
     unsigned long voltsMs = 0;
     int8_t   ecode = -1;           // tentative E-number while faulted
+    bool     lcdThermo = false;    // lit on the LCD's own thermostat (0x93B9), no manual level
 } H;
 
 bool     piggyback = false;
@@ -78,6 +80,7 @@ const __FlashStringHelper* phaseName() {
         case ST_OFF:   return F("IDLE");
         case ST_FAULT: return F("FAULT");
         case ST_RUN:
+            if (H.lcdThermo)    return F("THERMO");
             if (!f && !p && !g) return F("START");
             if ( f && !p && !g) return F("FAN");
             if ( f && !p &&  g) return F("PREHEAT");
@@ -115,6 +118,9 @@ void handleHeaterWord(uint16_t w) {
     H.lastReplyMs = millis();
     uint8_t top = w >> 12;
     if (top == 0xB) { H.chamberRaw = w & 0x0FFF; H.chamberMs = millis(); return; }
+    // 0x5xxx is the supply voltage (0x54) and 0xAxxx is the thermostat heartbeat reply.
+    // Neither is a state word; counting them as UNK clears a real run.
+    if (top != 0x9 && top != 0x7) return;
 
     uint8_t flags = (w >> 8) & 0x0F;
     uint8_t lo    =  w       & 0xFF;
@@ -122,6 +128,7 @@ void handleHeaterWord(uint16_t w) {
     if (top == 0x9) {
         if      (lo >= 0xE0)               ns = ST_OFF;
         else if (lo >= 0xBA && lo <= 0xBF) ns = ST_RUN;
+        else if (lo == 0xB9)               ns = ST_RUN;   // LCD thermostat, fan+pump, no level 1-6
         else if ((lo & 0xF0) == 0x30)      ns = ST_COOL;
     } else if (top == 0x7) ns = ST_FAULT;
 
@@ -132,7 +139,8 @@ void handleHeaterWord(uint16_t w) {
     H.run   = !(flags & 0x08);
     H.pump  = !(flags & 0x04);
     H.glow  = !(flags & 0x01);
-    H.level = (ns == ST_RUN) ? (0xC0 - lo) : 0;
+    H.lcdThermo = (ns == ST_RUN && lo == 0xB9);
+    H.level = (ns == ST_RUN && !H.lcdThermo) ? (0xC0 - lo) : 0;
     if (ns == ST_OFF) { H.volts = 0xFF - lo; H.voltsMs = millis(); }
     if (ns == ST_FAULT) H.ecode = (int8_t)(((uint8_t)~lo) & 0x3F) - 1;
     else                H.ecode = -1;
@@ -269,7 +277,8 @@ void handleCommand(char *c) {
     }
     else if (!strcmp(c, "UP") || !strcmp(c, "DOWN")) {
         bool up = (c[0] == 'U');
-        if (H.state != ST_RUN)              output.println(F("ERR not running"));
+        if (H.lcdThermo)                    output.println(F("ERR LCD thermostat - switch to manual to set the level"));
+        else if (H.state != ST_RUN)         output.println(F("ERR not running"));
         else if (cmdMask == M_POWER)        output.println(F("ERR busy"));
         else if (up && H.level >= 6)        output.println(F("ERR already level 6"));
         else if (!up && H.level <= 1)       output.println(F("ERR already level 1"));
@@ -278,9 +287,15 @@ void handleCommand(char *c) {
     else if (!strncmp(c, "LEVEL ", 6)) {
         int n = atoi(c + 6);
         if (n < 1 || n > 6)                 output.println(F("ERR level 1-6"));
+        else if (H.lcdThermo)               output.println(F("ERR LCD thermostat - switch to manual to set the level"));
         else if (H.state != ST_RUN)         output.println(F("ERR not running"));
         else if (cmdMask == M_POWER)        output.println(F("ERR busy"));
         else { targetLevel = n; levelSteps = 0; output.print(F("ACK LEVEL ")); output.println(n); }
+    }
+    else if (!strcmp(c, "MANUAL")) {
+        if (!H.lcdThermo || H.state != ST_RUN) output.println(F("ERR not in LCD thermostat"));
+        else if (cmdMask)                       output.println(F("ERR busy"));
+        else { targetLevel = -1; queueCmd(M_MANUAL); output.println(F("ACK MANUAL")); }
     }
     else if (!strncmp(c, "CHAMBER ", 8)) {
         int n = atoi(c + 8);

@@ -2,6 +2,13 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.3.1
+
+- Recognize a heater that is already lit on the LCD's own thermostat (`0x93B9`). The app shows THERMOSTAT, Stop still works, and level changes are refused because the room temperature stays in the LCD.
+- Add Switch to manual. It sends `0x5E` (`0x59` XOR `0x07`), the byte the LCD sent when it left thermostat mode for a manual level.
+- Ignore supply-voltage (`0x5xxx`) and thermostat heartbeat (`0xAxxx`) replies so they no longer clear a real run.
+- The ESP32 room thermostat does not change the level while the LCD thermostat is in charge. The master shut-off still stops the heater.
+
 ## v2.3.0
 
 - Show Bluetooth, Hotspot, or Wi-Fi for the current dashboard session and rename the dashboard to Diesel Heater.

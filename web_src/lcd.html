@@ -128,12 +128,12 @@ function draw(j,d){
  $('hico').setAttribute('aria-label','Heater '+d.label+', '+d.desc);
  stroke('iPump',d.pump?'#ffd400':GH);fill('iPump',d.pump?'rgba(255,212,0,0.25)':'none');$('iPumpS').setAttribute('class',d.pump?'blink':'');
  for(var i=0;i<6;i++)fill('lv'+i,d.run&&i<d.level?BARS[i]:'#16191e');
- $('pdig').innerHTML=glyphs(d.run?'P'+d.level:'--',OR,'#1a140c');
+ $('pdig').innerHTML=glyphs(d.lcdThermo?'---':d.run?'P'+d.level:'--',OR,'#1a140c');
  var b=$('bPwr');b.disabled=!d.action;b.style.color=d.off?'#3ddc84':d.run?'#ff5a4d':d.canClear?'#ffb000':'#6b7480';
  $('cPwr').textContent=j.monitorOnly?'LISTEN-ONLY':d.off?'START':d.run?'STOP':d.canClear?'CLEAR':'POWER';
  $('cPollL').textContent=j.poll<0?'POLL -':'POLL '+(j.poll>0?j.poll+'S':'OFF');
  var ks=$('keys').children;for(i=0;i<ks.length;i++){ks[i].disabled=!!j.monitorOnly;ks[i].className=d.run&&d.level==i+1?'sel':'';}
 }
 </script>
-<script src="/core.js?v=230"></script>
+<script src="/core.js?v=231"></script>
 </body></html>

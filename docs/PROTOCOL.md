@@ -44,7 +44,7 @@ Bit convention note: the values here match [kellerman/vevor_pwm](https://github.
 | `A3` | `0x5C` | level up |
 | `A4` | `0x5B` | level down |
 | `AF` | `0x50` | chamber temperature request |
-| `AB` | `0x54` | **unknown** - they saw the heater answer `A00C` (our `0x5FF3`). Not tried here yet. |
+| `AB` | `0x54` | Supply voltage while running. The heater answers `0x5FF3` at 12 V and `0x5FF4` at 11 V, the same `0xFF - volts` encoding as standby. |
 | `600D` idle, `6Cxx` running, `xxC0` purge | `0x9FF2`, `0x93xx`, `0xxx3F` | status words, same layout as below |
 
 So this protocol is not one heater's oddity: at least three of us have found it on heaters sold under different names (ours is badged Ethovia, theirs VEVOR). If your 3-wire LCD has levels 1-6 and a 433 MHz icon, it is probably this bus.
@@ -65,8 +65,11 @@ So this protocol is not one heater's oddity: at least three of us have found it 
 | Power (on / off / clear fault) | `0x5D` | `0x04` |
 | Level down | `0x5B` | `0x02` |
 | Level up | `0x5C` | `0x05` |
+| LCD thermostat to manual | `0x5E` | `0x07` |
 
-All three confirmed on a real heater.
+Power, level up, and level down are confirmed on a real heater. `0x5E` was captured once, while the heater was already lit on the LCD thermostat. The LCD sent it, and the next status word was a normal level (`0x93BD`, level 3). It has not been tried from idle or during startup.
+
+While that thermostat screen is up, the LCD also sends `0x8F` about once a second. The heater answers `0x93B9`: fan and pump on, glow off, and a low byte one below the level range. The heartbeat in that mode is answered with `0xAFFA`, which is not a status word. The room temperature and the thermostat setpoint stay in the LCD and do not appear on this bus.
 
 ## What the heater answers
 
@@ -92,9 +95,10 @@ All three confirmed on a real heater.
 |-------|-------|-------|
 | `0xE0`-`0xFF` | Standby | **supply volts = `0xFF - low`** (`0x9FF3` = 12 V, matches the OEM display) |
 | `0xBA`-`0xBF` | Running | **level = `0xC0 - low`** (`0xBF` = level 1 ... `0xBA` = level 6) |
+| `0xB9` | Running, LCD thermostat | Fan and pump on, no manual level. Seen as `0x93B9` while the LCD sets the heat from its own sensor. |
 | `0x3F` | Cooling down / shutting down | |
 
-The supply voltage is only reported in standby, in whole volts.
+Standby reports the supply voltage in the status word, in whole volts. While running, the LCD asks with `0x54` and the heater answers `0x5FFx`.
 
 **Phases** come from the flags. These are the words we saw going through a start and a stop:
 
