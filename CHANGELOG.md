@@ -2,6 +2,12 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.3.2
+
+- Settings can choose the room sensor: a DHT22 on GPIO32 or a DS18B20 on GPIO33. The choice is saved and the selected pin is read on the next pass through the loop.
+- Thermostat, frost guard, history, and the master shut-off keep using that room temperature. The acceptance window and the 3-reading median are the same for both sensors. A DS18B20 sends no humidity.
+- The default stays the DHT22, so an existing install keeps its current sensor until the setting is changed.
+
 ## v2.3.1
 
 - Recognize a heater that is already lit on the LCD's own thermostat (`0x93B9`). The app shows THERMOSTAT, Stop still works, and level changes are refused because the room temperature stays in the LCD.

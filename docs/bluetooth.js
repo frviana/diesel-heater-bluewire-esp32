@@ -5,7 +5,7 @@ const textDecoder = new TextDecoder();
 const pagePaths = new Set(['/', '/burner', '/lcd', '/dash', '/history', '/diag']);
 const apiPaths = new Set(['/api/status', '/api/history', '/api/hist', '/api/cmd', '/api/unit',
   '/api/theme', '/api/auto', '/api/keep', '/logs.txt']);
-const settingsPaths = new Set(['/api/network', '/api/network/scan', '/api/time', '/api/controller', '/api/heater-log/settings']);
+const settingsPaths = new Set(['/api/network', '/api/network/scan', '/api/time', '/api/controller', '/api/room-sensor', '/api/heater-log/settings']);
 
 export class BluetoothTransport {
   constructor(rx, status, data) {

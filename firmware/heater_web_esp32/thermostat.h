@@ -145,7 +145,7 @@ static inline void aFmt(char *b, size_t n, float c, bool f) {
 //     it's 1.5 F+ off and getting worse)
 //   - `need` is remembered once it has held steady 20 min, and the next run
 //     starts from it
-// Smoothed room: 1-min average of the DHT22 (0.1 C steps, read every 3 s).
+// Smoothed room: 1-min average of the selected room sensor (0.1 C steps, read every 3 s).
 // ---------------------------------------------------------------------------
 #ifndef SM_LOOK_MIN
 #define SM_LOOK_MIN 6.0f          // look-ahead, minutes

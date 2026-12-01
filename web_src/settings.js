@@ -30,6 +30,12 @@
       ? data.connectedSsid + ' · ' + data.rssi + ' dBm' + (data.homeIp ? ' · ' + data.homeIp : '')
       : offline + (data.hotspotIp ? ' · Hotspot ' + data.hotspotIp : '');
   }
+  function showRoomSensor(data) {
+    byId('roomSensor').value = data.sensor;
+    byId('roomSensorResult').textContent = data.sensor === 'ds18b20'
+      ? 'Reading the DS18B20 on GPIO 33.'
+      : 'Reading the DHT22 on GPIO 32.';
+  }
   function showController(data) {
     byId('controllerType').value = data.selected;
     byId('controllerResult').textContent = data.selected !== data.active
@@ -49,16 +55,18 @@
     const network = byId('networkSettings');
     const clock = byId('timeSettings');
     const controller = byId('controllerSettings');
+    const roomSensor = byId('roomSensorSettings');
     const wifiResult = byId('networkResult');
     const clockResult = byId('clockResult');
     const controllerResult = byId('controllerResult');
+    const roomSensorResult = byId('roomSensorResult');
     let loading = false;
     toggle.onclick = async () => {
       panel.hidden = !panel.hidden;
       toggle.setAttribute('aria-expanded', String(!panel.hidden));
       if (panel.hidden || loading) return;
       loading = true;
-      for (const form of [network, clock, controller]) form.elements[0].disabled = true;
+      for (const form of [network, clock, controller, roomSensor]) form.elements[0].disabled = true;
       await Promise.all([
         get('/api/network').then(data => {
           showNetwork(data);
@@ -75,7 +83,11 @@
         get('/api/controller').then(data => {
           showController(data);
           controller.elements[0].disabled = false;
-        }).catch(error => { controllerResult.textContent = error.message; })
+        }).catch(error => { controllerResult.textContent = error.message; }),
+        get('/api/room-sensor').then(data => {
+          showRoomSensor(data);
+          roomSensor.elements[0].disabled = false;
+        }).catch(error => { roomSensorResult.textContent = error.message; })
       ]);
       loading = false;
     };
@@ -125,6 +137,12 @@
       event.preventDefault();
       action(byId('saveController'), controllerResult, async () => {
         showController(await read(await post('/api/controller', {type: byId('controllerType').value})));
+      });
+    };
+    roomSensor.onsubmit = event => {
+      event.preventDefault();
+      action(byId('saveRoomSensor'), roomSensorResult, async () => {
+        showRoomSensor(await read(await post('/api/room-sensor', {sensor: byId('roomSensor').value})));
       });
     };
     setInterval(() => {
