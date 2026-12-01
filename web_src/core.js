@@ -115,7 +115,11 @@ function build(){
   '<form id="controllerSettings"><fieldset disabled><legend>Controller type</legend>'+
   '<label>Profile<select id="controllerType"><option value="standard">Standard BlueWire</option><option value="monitor">Listen-only (unknown controller)</option></select></label>'+
   '<button id="saveController" class="c-btn">Save controller type</button></fieldset>'+
-  '<p id="controllerResult" class="c-note" role="status"></p></form></section>';
+  '<p id="controllerResult" class="c-note" role="status"></p></form>'+
+  '<form id="roomSensorSettings"><fieldset disabled><legend>Room sensor</legend>'+
+  '<label>Temperature sensor<select id="roomSensor"><option value="dht22">DHT22 on GPIO 32</option><option value="ds18b20">DS18B20 on GPIO 33</option></select></label>'+
+  '<button id="saveRoomSensor" class="c-btn">Save room sensor</button></fieldset>'+
+  '<p id="roomSensorResult" class="c-note" role="status"></p></form></section>';
  var a=$('alert');
  if(a){a.className='c-alert';a.setAttribute('role','status');
   a.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3L22 20H2Z M12 9v5 M12 17.2v.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="cAlertT" class="c-atx"></span><button id="cKeep" class="c-keep">Keep running</button>';}
@@ -299,7 +303,8 @@ function renderTh(){
  var j=H.j;if(!j||!$('tRoom'))return;
  var r=j.room||{},a=j.auto||{},F=isF(),u=F?'\u00b0F':'\u00b0C';
  $('tRoom').innerHTML=r.t===null||r.t===undefined?'--':(F?Math.round(r.t*9/5+32):r.t.toFixed(1))+'<small>'+u+'</small>';
- $('tRh').textContent=r.rh!==null&&r.rh!==undefined?Math.round(r.rh)+'% humidity':(r.reads?'sensor stopped answering':(r.fails>3?'no reading - check the sensor wiring (GPIO32)':'waiting for the room sensor'));
+ var sens=r.sensor==='ds18b20'?'DS18B20':'DHT22', pin=r.pin||(r.sensor==='ds18b20'?33:32);
+ $('tRh').textContent=r.rh!==null&&r.rh!==undefined?Math.round(r.rh)+'% humidity':(r.t!==null&&r.t!==undefined?'':(r.reads?'sensor stopped answering':(r.fails>3?'no reading - check the '+sens+' wiring (GPIO'+pin+')':'waiting for the room sensor')));
  var mode=a.mode||'manual';
  [].forEach.call($('tMode').children,function(b){var m=b.getAttribute('data-m'),arm=H.armMode==m&&Date.now()<H.armUntil;
   b.className=(m==mode?'sel':'')+(arm?' arm':'');b.textContent=arm?'Tap to confirm':{manual:'Manual',thermo:'Thermostat',frost:'Frost guard'}[m]});

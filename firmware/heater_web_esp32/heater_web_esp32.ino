@@ -163,6 +163,8 @@
  *    GPIO27 <-> BSS138 LV1/HV1 <-> heater blue wire, common ground
  *    GPIO16 = the board's own RGB LED (leave nothing plugged into 16)
  *    GPIO32 <- DHT22 data   3.3V -> DHT22 +   GND -> DHT22 -
+ *    GPIO33 <- DS18B20 DQ   3.3V -> VDD       GND -> GND, 4.7k from DQ to 3.3V
+ *    Settings chooses which sensor is read. The default is the DHT22.
  *
  *  SETUP
  *    1. Configure Wi-Fi through the Bluetooth page or set the optional defaults below.
@@ -173,7 +175,7 @@
  *  The web pages live in the web_*.h tabs next to this file (gzipped - edit
  *  web_src and run build_pages.py to change them).
  *  Libraries (Library Manager): Adafruit "DHT sensor library" + "Adafruit
- *  Unified Sensor", plus NimBLE-Arduino.
+ *  Unified Sensor", plus NimBLE-Arduino. The DS18B20 reader is in the sketch.
  * ============================================================================
  */
 
@@ -195,7 +197,6 @@
 #include "web_manifest.h"
 #include "web_icons.h"
 #include "led_show.h"
-#include "dht22.h"
 #include "thermostat.h"
 #include "chamber_guard.h"
 #include "safety.h"
@@ -210,8 +211,7 @@ const char* AP_SSID   = "HeaterCtl";
 const char* AP_PASS   = "heater123";
 #define RGB_PIN     16       // onboard RGB LED
 #define LED_MAX     160      // LED brightness cap 0-255 (0 = LED off)
-#define DHT_PIN     32       // DHT22 room sensor data
-#define FW_VER      "2.3.1"
+#define FW_VER      "2.3.2"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -312,8 +312,9 @@ void saveStats() {
 }
 
 // ---- room sensor + auto modes ----
+#include "room_config.h"
 uint32_t ledBootMs = 0, ledFlashMs = 0, lastLedMs = 0;   // LED timing (used by the auto code too)
-RoomSensor room;
+RoomInput room;
 AutoCfg acfg;
 AutoState ast;
 AutoOut aout;
@@ -660,7 +661,7 @@ void tickAlerts() {
         txt = String(gst.msg) + " for 10 min. Check fuel, air intake and exhaust - or lower the chamber floor.";
     } else if (acfg.mode != AM_MANUAL && aout.alert) {
         lvl = aout.alert >= 2 ? "bad" : "warn"; tag = "auto"; txt = String(aout.msg);
-        if (String(aout.msg).startsWith("No room")) txt = "No reading from the room sensor - auto mode is paused (no starts). Check the DHT22 wiring.";
+        if (String(aout.msg).startsWith("No room")) txt = "No reading from the room sensor - auto mode is paused (no starts). Check the " + String(room.label()) + ".";
     } else if (acfg.mode == AM_MANUAL && S.state == "OFF" && !isnan(roomNow()) && roomNow() <= 1.0f) {
         lvl = "warn"; tag = "near freezing";
         float r = roomNow();
@@ -853,7 +854,7 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":231,\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":232,\"state\":\""; j += jsonEsc(S.state); j += "\"";
     j += ",\"connection\":\""; j += NetworkConfig::connectionType(); j += '"';
     j += ",\"monitorOnly\":"; j += ControllerConfig::monitorOnly() ? "true" : "false";
     j += ",\"clockReady\":"; j += clockOk() ? "true" : "false";
@@ -894,10 +895,17 @@ void handleStatus() {
     j += "}";
     j += ",\"room\":{\"t\":";
     float rt = roomNow();
-    if (isnan(rt)) j += "null,\"rh\":null"; else { j += String(rt, 1); j += ",\"rh\":"; j += String(room.rh, 0); }
+    if (isnan(rt)) j += "null,\"rh\":null";
+    else {
+        j += String(rt, 1);
+        j += ",\"rh\":";
+        j += isnan(room.rh) ? "null" : String(room.rh, 0);
+    }
     j += ",\"age\":";   j += room.okMs ? (long)((millis() - room.okMs) / 1000) : -1L;
     j += ",\"reads\":"; j += room.reads;
     j += ",\"fails\":"; j += room.fails;
+    j += ",\"sensor\":\""; j += room.name(); j += "\"";
+    j += ",\"pin\":"; j += room.pin();
     j += "}";
     j += ",\"auto\":{\"mode\":\""; j += modeName(acfg.mode); j += "\"";
     j += ",\"sp\":";       j += String(acfg.sp, 2);
@@ -1128,6 +1136,7 @@ static const struct { const char *path; void (*handle)(); } settingsRoutes[] = {
     {"/api/network/scan", NetworkConfig::scan},
     {"/api/time", ClockConfig::handle},
     {"/api/controller", ControllerConfig::handle},
+    {"/api/room-sensor", []() { room.handle(); }},
     {"/api/heater-log/settings", handleHeaterLogSettings},
 };
 
@@ -1213,7 +1222,7 @@ void setup() {
     lastLightS = prefs.getInt("light", -1);
     loadAuto();
     loadSafe();
-    room.begin(DHT_PIN);
+    room.begin();
 
     NetworkConfig::begin();
     if (!BleWeb::begin()) Serial.println("Bluetooth could not start.");

@@ -16,7 +16,7 @@ The fully populated board uses keyed **JST SH 1.0 mm** sockets. Check the mating
 
 With both devices powered off, set **SW3** to the heater controller's blue-wire idle voltage. Power the board from a regulated **5 V USB-C supply rated for at least 1 A**. Leave the heater's red supply wire on its original harness. Use an isolated, passive fuel sender whose manufacturer permits this excitation for the tank installation. The fuel input has a nominal short-circuit excitation of 3.33 mA and lacks intrinsic-safety certification.
 
-The published firmware provides heater control and the web UI. Reading J3 and J4 requires firmware that supports the DS18B20 and resistive sender inputs.
+The published firmware provides heater control, the web UI, and the J3 DS18B20 when Settings is set to that sensor. Reading J4 still requires firmware that supports the resistive sender input.
 
 ## Two-board JLCPCB test order
 

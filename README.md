@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**ESP32-only firmware v2.3.1.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests and is running on a physical heater.
+**ESP32-only firmware v2.3.2.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests and is running on a physical heater.
 
 ![The three page styles](docs/images/page_styles.png)
 
@@ -16,7 +16,7 @@ Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for buildin
 - **Stats**: this run, how long it took to light, run time today, total hours, number of starts. Saved through power cuts.
 - **Graph** of chamber temperature for the last hour.
 - **Alerts**: fault, flame-out (glow plug coming back on mid-run, or the chamber dropping fast), slow ignition, not warming up, low / high battery.
-- **Room sensor + auto modes** (DHT22): *Thermostat* holds a room setpoint by finding the power level that holds it ("smooth hold" - eases down on the way up, then trims one level at a time, remembers the level that worked); *Frost guard* starts at a low temperature, runs low, shuts off. Guard rails on everything: minimum run and rest times, max starts per hour, cold-night idle, no starts without a room reading. Every rail has its own switch.
+- **Room sensor + auto modes**: choose a DHT22 on GPIO32 or a DS18B20 on GPIO33 in Settings. *Thermostat* holds a room setpoint by finding the power level that holds it ("smooth hold" - eases down on the way up, then trims one level at a time, remembers the level that worked); *Frost guard* starts at a low temperature, runs low, shuts off. Guard rails on everything: minimum run and rest times, max starts per hour, cold-night idle, no starts without a room reading. Every rail has its own switch. Both sensors feed those modes the same way. The DS18B20 has no humidity reading.
 - **Chamber guard**: if the chamber sits under a floor (default 120 °C) while lit it adds a level, so a low burn doesn't coke the heater.
 - **Master shut-off**: room over 75 °F for a minute → heater off, in every mode. A long Manual run gets asked "keep it running?" and stops if nobody answers.
 - **History page**: 24 h / 7 d / 30 d / year - run time by level, starts, light-up times, room low/high, shut-offs and faults. Kept on the ESP32's flash through power cuts.
@@ -57,7 +57,7 @@ See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCa
 - BSS138 bidirectional logic-level converter module. One channel is enough.
 - Two **10 kΩ pull-up resistors** for a discrete BSS138 circuit or a module without onboard pull-ups. A module with 10 kΩ pull-ups on both sides already provides both resistors.
 - Jumper wires.
-- Optional DHT22 / AM2302 room sensor for auto modes. A bare four-pin DHT22 needs its own **10 kΩ** data pull-up to 3.3 V. Install Adafruit's DHT Sensor Library and Adafruit Unified Sensor for the ESP32 sketch.
+- One room sensor for auto modes, chosen in Settings. A DHT22 / AM2302 uses GPIO32. A bare four-pin DHT22 needs its own **10 kΩ** data pull-up to 3.3 V. A DS18B20 uses GPIO33 and a **4.7 kΩ** pull-up from DQ to 3.3 V. Install Adafruit's DHT Sensor Library and Adafruit Unified Sensor for the ESP32 sketch. The DS18B20 reader is included in the sketch.
 
 ## ESP32-only wiring
 
@@ -75,7 +75,7 @@ See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCa
 | Optional DS18B20 | **VDD** → ESP32 **3V3**, **DQ** → **GPIO33**, **GND** → common ground. Fit a **4.7 kΩ** pull-up from **DQ** to **3V3**. |
 | Optional fuel sender | Connect an isolated passive two-wire sender between the sender signal and common ground. The illustrated **3.3 V divider and protection circuit** feeds **GPIO34 (ADC1)**. |
 
-Reading the DS18B20 or fuel sender requires compatible firmware. Check the probe pinout and use a fuel sender whose manufacturer permits the circuit's excitation for the intended installation. [Rev C sensor schematic](hardware/bluewire-usbc-rev-c/schematic.pdf)
+Choose **DS18B20 on GPIO 33** in Settings to read that sensor. The fuel sender still needs firmware that supports it. Check the probe pinout and use a fuel sender whose manufacturer permits the circuit's excitation for the intended installation. [Rev C sensor schematic](hardware/bluewire-usbc-rev-c/schematic.pdf)
 
 Use one **10 kΩ** pull-up from **LV1 to 3V3** and one from **HV1 to regulated 5 V**. These resistors set the idle voltage on each side while allowing either end to pull the line low. This is the standard value on modules such as the [Adafruit BSS138 breakout](https://www.adafruit.com/product/757) and a starting value for the millisecond pulses on this bus. The heater and LCD can also contribute high-side pull-ups. Verify the idle levels and pulse edges on your heater before finalizing the circuit. The ESP32 GPIO must release the bus for a high level and drive it only to pull it low. For a discrete BSS138, connect the **gate to 3V3**, **source to LV1**, and **drain to HV1**. See [NXP application note AN10441](https://cdn-shop.adafruit.com/datasheets/AN10441.pdf).
 
@@ -107,6 +107,7 @@ The header shows the connection for the current dashboard session (**Bluetooth**
 - **Network** scans nearby 2.4 GHz networks and lets you choose one, enter a password, or join an open network. It reports the connected SSID and signal strength in dBm. You can also rename the fallback hotspot and set a new password. Leave its password field blank to keep the saved password. Changing a network can disconnect the current session. Reconnect through the new network, the fallback hotspot, or Bluetooth.
 - **Date & Time** syncs from the phone when the ESP32 clock is unset, including on an offline hotspot or Bluetooth session. Use **Sync from phone** for a manual sync. **Use phone timezone** fills the timezone field for the next sync. The saved IANA timezone controls local-day history and follows the rules bundled with the firmware. NTP continues on home Wi-Fi. After a power loss, an offline ESP32 needs a fresh sync before it has valid wall-clock time.
 - **Controller type** selects the verified **Standard BlueWire** protocol or **Listen-only (unknown controller)**. Restart after changing the type. Listen-only keeps the data pin in input mode and allows observations from the LCD and heater without transmitting. A controller with different commands needs a verified protocol definition before the app can control it.
+- **Room sensor** selects the **DHT22 on GPIO 32** or the **DS18B20 on GPIO 33**. The change is saved and used immediately. Power either sensor from 3.3 V, not through a level shifter. The DHT22 reports humidity. The DS18B20 reports temperature only, and the thermostat uses that temperature the same way.
 
 ### Download logs
 
@@ -143,6 +144,7 @@ The pages use a small JSON API you can use too:
 | `POST /api/network/scan`, `GET /api/network/scan` | Start a scan and fetch its result |
 | `GET /api/time`, `POST /api/time` | Read the clock or sync with `epoch` (UTC seconds) and optional `zone` (IANA timezone) |
 | `GET /api/controller`, `POST /api/controller` | Read or select `type=standard\|monitor` |
+| `GET /api/room-sensor`, `POST /api/room-sensor` | Read or select `sensor=dht22\|ds18b20` |
 | `GET /api/cmd?c=on\|off\|up\|down` | send a command |
 | `GET /api/cmd?c=level&n=1..6` | step to a level |
 | `GET /api/cmd?c=chamber&n=0..60` | chamber poll interval in seconds (0 = off) |
@@ -152,7 +154,7 @@ The pages use a small JSON API you can use too:
 | `GET /api/hist?...` | history data behind `/history` |
 | `GET /diag` | the black box log |
 
-On HTTP, network, clock, scan and controller POST requests use the `X-Heater-Settings: 1` header and form-encoded fields. The paired Bluetooth dashboard sends the same settings over its existing connection.
+On HTTP, network, clock, scan, controller, and room-sensor POST requests use the `X-Heater-Settings: 1` header and form-encoded fields. The paired Bluetooth dashboard sends the same settings over its existing connection.
 
 ## Light show
 
