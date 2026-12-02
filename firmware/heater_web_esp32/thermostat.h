@@ -23,6 +23,15 @@
 //                night - from then on it idles at level 1 at `frostOff` instead
 //                of shutting off, and only stops if it gets 4 F past `frostOff`
 //                at idle (sun's up).
+//                LEARNING (v2.4.0): it learns how fast the room cools with the
+//                heater off and how long a start takes to warm the room. With a
+//                current outside temperature (weather.h, < 2 h old) it also learns
+//                the shed's heat-loss factor. From these it predicts how long it
+//                could rest at `frostOff` before the room is back at `frostOn`:
+//                shorter than `coldRestMin` -> idle instead of stopping, on the
+//                first cycle instead of after a wasted restart. It also starts
+//                early by the warm-up lag so the room doesn't dip past `frostOn`
+//                while the heater lights. No prediction -> the old rule above.
 //
 //  Every behaviour has an on/off toggle in AutoCfg (thStart, thFull, shutoff,
 //  frBoost, frIdle, dispManual).
@@ -79,6 +88,7 @@ struct AutoIn {
     uint32_t runStartMs = 0;      // when this run started (0 = unknown)
     uint32_t offSinceMs = 0;      // when it last went OFF (0 = long ago / unknown)
     bool     noStart = false;     // master shut-off is holding: don't start it
+    float    outC = NAN;          // outside temperature, only if observed within 2 h (NAN = none)
 };
 
 enum AutoCmd : uint8_t { AC_NONE, AC_ON, AC_OFF, AC_LEVEL };
@@ -120,9 +130,22 @@ struct AutoState {
     uint32_t steadyMs = 0;        // when it started holding steady
     uint32_t smMs = 0;            // last time the smooth hold ran
     bool     easing = false;      // coming in off full power
+    // frost guard learning
+    float    offT0 = NAN;         // room when this off period's measurement started
+    uint32_t offMs0 = 0;
+    float    offOut = NAN;        // outside temperature seen during the off period (NAN = none)
+    float    liveDrop = NAN;      // C/min the room is losing right now, heater off (NAN = not enough data)
+    float    drop = NAN;          // ...from the last finished off period
+    uint32_t dropMs = 0;
+    float    lossK = NAN;         // 1/min: drop = lossK * (room - outside). Kept between modes and saved.
+    float    warmLag = NAN;       // minutes from a start to the room rising. Kept between modes and saved.
+    uint32_t lagStartMs = 0;      // a start being timed (0 = none)
+    float    lagMinT = NAN;
+    float    rest = NAN;          // predicted rest at frostOff, minutes (INFINITY = never needs a restart, NAN = unknown)
 };
 
-static inline void autoReset(AutoState &s) { s = AutoState(); }
+// Mode change: forget the run, keep what it has learned about the shed.
+static inline void autoReset(AutoState &s) { AutoState n; n.lossK = s.lossK; n.warmLag = s.warmLag; s = n; }
 
 static inline float aC2F(float c) { return c * 9.f / 5.f + 32.f; }
 
@@ -271,6 +294,63 @@ static int thermoSmooth(const AutoCfg &cfg, const AutoIn &in, AutoState &s, Auto
     return target;
 }
 
+// ---------------------------------------------------------------------------
+// FROST GUARD LEARNING. Room drop rate while the heater is off (C/min), turned
+// into a heat-loss factor when the outside temperature is current (Newton's law
+// of cooling: drop = k * (room - outside), so it carries over when it gets colder).
+// ---------------------------------------------------------------------------
+#define FR_DROP_MIN 20.0f         // minutes of off time before a drop rate counts
+#define FR_DROP_TTL 21600000UL    // a drop rate without weather is trusted for 6 h
+#define FR_LEAD_MAX 1.5f          // early start at most this far above frostOn, C
+
+// C/min the room loses at T with the heater off. NAN = unknown.
+static float frDrop(const AutoIn &in, const AutoState &s, float T) {
+    if (!isnan(in.outC) && !isnan(s.lossK)) return T > in.outC ? s.lossK * (T - in.outC) : 0.f;
+    if (!isnan(s.liveDrop)) return s.liveDrop;
+    if (!isnan(s.drop) && in.now - s.dropMs < FR_DROP_TTL) return s.drop;
+    return NAN;
+}
+
+// Minutes it could rest at frostOff before the room is back at frostOn. INFINITY = never, NAN = unknown.
+static float frRest(const AutoCfg &cfg, const AutoIn &in, const AutoState &s) {
+    if (!isnan(in.outC)) {
+        if (in.outC >= cfg.frostOn) return INFINITY;            // heat loss alone can't take it to frostOn
+        if (!isnan(s.lossK) && s.lossK > 0.f) return logf((cfg.frostOff - in.outC) / (cfg.frostOn - in.outC)) / s.lossK;
+    }
+    float d = !isnan(s.drop) && in.now - s.dropMs < FR_DROP_TTL ? s.drop : NAN;
+    if (isnan(d)) return NAN;
+    return d > 0.f ? (cfg.frostOff - cfg.frostOn) / d : INFINITY;
+}
+
+// Heater off: measure the drop. Leaving off: keep the result.
+static void frLearnOff(const AutoIn &in, AutoState &s, float T) {
+    if (in.st == 'U') return;                                    // a garbled reply isn't the end of the off period
+    if (in.st != 'O') {
+        if (!isnan(s.liveDrop)) {
+            s.drop = s.liveDrop; s.dropMs = in.now;
+            float dT = (s.offT0 + T) * 0.5f - s.offOut;
+            if (!isnan(s.offOut) && dT > 2.f && s.liveDrop > 0.f) s.lossK = s.liveDrop / dT;
+        }
+        s.offT0 = NAN; s.liveDrop = NAN; s.offOut = NAN;
+        return;
+    }
+    if (isnan(s.offT0)) { s.offT0 = T; s.offMs0 = in.now; s.offOut = in.outC; return; }
+    if (!isnan(in.outC)) s.offOut = in.outC;
+    float mins = (in.now - s.offMs0) / 60000.f, d = s.offT0 - T;
+    if (mins >= FR_DROP_MIN && (fabsf(d) >= 0.3f || mins >= 60.f)) s.liveDrop = d > 0.f ? d / mins : 0.f;
+}
+
+// Time a start until the room is 0.3 C above its lowest point since.
+static void frLearnLag(const AutoIn &in, AutoState &s, float T) {
+    if (!s.lagStartMs) return;
+    if (in.st == 'F' || in.now - s.lagStartMs > 3600000UL) { s.lagStartMs = 0; return; }   // never warmed: don't learn from it
+    if (isnan(s.lagMinT) || T < s.lagMinT) s.lagMinT = T;
+    if (T < s.lagMinT + 0.3f) return;
+    float m = (in.now - s.lagStartMs) / 60000.f;
+    s.warmLag = isnan(s.warmLag) ? m : s.warmLag * 0.5f + m * 0.5f;
+    s.lagStartMs = 0;
+}
+
 // Called every few seconds. Fills `out`; the caller sends the command.
 static void autoStep(const AutoCfg &cfg, const AutoIn &in, AutoState &s, AutoOut &out, bool unitF) {
     out = AutoOut();
@@ -316,16 +396,23 @@ static void autoStep(const AutoCfg &cfg, const AutoIn &in, AutoState &s, AutoOut
     }
     s.sensorLostMs = 0;
     const float T = in.roomC;
+    frLearnOff(in, s, T);
+    frLearnLag(in, s, T);
     if (!s.trendMs || now - s.trendMs >= 60000UL) {             // one sample a minute
         s.trend[s.trendIdx] = T; s.trendIdx = (s.trendIdx + 1) % 6; if (s.trendN < 6) s.trendN++;
         s.trendMs = now ? now : 1;
     }
     const float slope5 = (s.trendN >= 6) ? T - s.trend[s.trendIdx] : 0.f;   // change over ~5 min
     const bool thermo = (cfg.mode == AM_THERMO);
+    s.rest = thermo ? NAN : frRest(cfg, in, s);
 
     if (in.st == 'O') {
         uint32_t offFor = in.offSinceMs ? now - in.offSinceMs : 0xFFFFFFFFUL;
         float startAt = thermo ? cfg.sp - cfg.onBand : cfg.frostOn;
+        if (!thermo && !isnan(s.warmLag)) {                       // start early so the heat arrives at frostOn
+            float d = frDrop(in, s, T);
+            if (!isnan(d) && d > 0.f) startAt += fminf(fminf(d * s.warmLag, FR_LEAD_MAX), cfg.frostOff - cfg.frostOn - 0.5f);
+        }
         bool want = T <= startAt;
         aFmt(a, sizeof a, startAt, unitF);
         if (!thermo && s.autoStopMs && now - s.autoStopMs > (uint32_t)cfg.coldRestMin * 60000UL) s.coldNight = false;   // long rest: not that cold any more
@@ -345,6 +432,7 @@ static void autoStep(const AutoCfg &cfg, const AutoIn &in, AutoState &s, AutoOut
             snprintf(out.msg, sizeof out.msg, "3 starts this hour - auto paused");
         } else {
             out.cmd = AC_ON; s.startPending = true; s.startCmdMs = now; s.starts++;
+            if (!thermo) { s.lagStartMs = now; s.lagMinT = T; }
             if (!thermo && cfg.frIdle && s.autoStopMs && now - s.autoStopMs < (uint32_t)cfg.coldRestMin * 60000UL) s.coldNight = true;
             s.idling = false; s.idleWarmMs = 0;
             aFmt(b, sizeof b, T, unitF);
@@ -369,7 +457,9 @@ static void autoStep(const AutoCfg &cfg, const AutoIn &in, AutoState &s, AutoOut
         bool boost = s.boost && target < 5;
         if (boost) target = 5;
         aFmt(a, sizeof a, cfg.frostOff, unitF);
+        if (cfg.frIdle && !isnan(s.rest)) s.coldNight = s.rest < cfg.coldRestMin;   // predicted: no need to wait for a restart
         bool coldIdle = cfg.frIdle && s.coldNight;
+        if (!coldIdle) s.idling = false;
         if (coldIdle && s.idling && T <= cfg.frostOn + 1.0f) s.idling = false;   // idle isn't holding it: back to work
         if (T >= cfg.frostOff && coldIdle) s.idling = true;
         if (coldIdle && s.idling && !boost) {
@@ -383,7 +473,10 @@ static void autoStep(const AutoCfg &cfg, const AutoIn &in, AutoState &s, AutoOut
                     return;
                 }
             } else s.idleWarmMs = 0;
-            snprintf(out.msg, sizeof out.msg, "Cold night - idling at %s instead of shutting off", a);
+            if (!isnan(s.rest) && !isnan(in.outC)) {
+                aFmt(b, sizeof b, in.outC, unitF);
+                snprintf(out.msg, sizeof out.msg, "Cold night (outside %s, rest ~%d min) - idling at %s", b, (int)s.rest, a);
+            } else snprintf(out.msg, sizeof out.msg, "Cold night - idling at %s instead of shutting off", a);
         } else if (T >= cfg.frostOff) {
             if (runFor >= minRun) {
                 out.cmd = AC_OFF; s.autoStopMs = now ? now : 1;

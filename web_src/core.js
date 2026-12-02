@@ -20,8 +20,9 @@ var css=':root{--bg:#0d1117;--panel:#161c24;--line:#2a323d;--fg:#e8edf2;--fg2:#c
 '--gLine:#ffb347;--gRun:#ff8c32;--gCool:#4aa8e8;--grid:#232a33;color-scheme:dark}'+
 'body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'+
 '.wrap{max-width:480px;margin:0 auto;padding:16px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px}'+
-'.c-top{display:flex;justify-content:space-between;align-items:center;gap:8px}'+
+'.c-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}'+
 '.c-title{display:flex;align-items:center;gap:5px}.c-cog{color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px 7px;font-size:18px;cursor:pointer}'+
+'.c-wx{font-size:14px;font-weight:700;color:var(--fg2);white-space:nowrap}'+
 '.c-settings{margin-top:8px}.c-settings form,.c-settings fieldset,.c-settings label{display:grid;gap:5px}.c-settings fieldset{margin:0 0 8px;border:1px solid var(--line);border-radius:8px;padding:8px}.c-settings input,.c-settings select{min-width:0;padding:6px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px}.c-settings label.c-check{display:flex;align-items:center}.c-settings p{margin:2px 0}'+
 '.c-top h1{margin:0;font-size:20px;font-weight:700;white-space:nowrap}'+
 '.c-sub{font-size:12px;color:var(--dim);margin-top:2px}'+
@@ -92,7 +93,7 @@ var st=doc.createElement('style');st.textContent=css;doc.head.insertBefore(st,do
 function build(){
  var h=$('hdr'),opts='';
  THEMES.forEach(function(t){opts+='<option value="'+t[0]+'"'+(t[0]==W.THEME?' selected':'')+'>'+t[1]+'</option>'});
- if(h)h.innerHTML='<div class="c-top"><div class="c-title"><h1>Diesel Heater</h1><button type="button" class="c-cog" id="openSettings" aria-label="Settings" aria-controls="dieselSettings" aria-expanded="false">&#9881;</button></div><div class="c-ctl">'+
+ if(h)h.innerHTML='<div class="c-top"><div class="c-title"><h1>Diesel Heater</h1><button type="button" class="c-cog" id="openSettings" aria-label="Settings" aria-controls="dieselSettings" aria-expanded="false">&#9881;</button><span id="cWx" class="c-wx" role="img" hidden></span></div><div class="c-ctl">'+
   '<select id="cTheme" class="c-sel" aria-label="Page style">'+opts+'</select>'+
   '<div class="c-seg"><button id="uC" aria-label="Show Celsius">&deg;C</button><button id="uF" aria-label="Show Fahrenheit">&deg;F</button></div>'+
    '</div></div><div class="c-sub" id="cSub">Connecting…</div>'+
@@ -121,7 +122,14 @@ function build(){
   '<p id="boardLine" class="c-note">Board</p>'+
   '<label>Temperature sensor<select id="roomSensor"><option value="dht22">DHT22</option><option value="ds18b20">DS18B20</option></select></label>'+
   '<button id="saveRoomSensor" class="c-btn">Save room sensor</button></fieldset>'+
-  '<p id="roomSensorResult" class="c-note" role="status"></p></form></section>';
+  '<p id="roomSensorResult" class="c-note" role="status"></p></form>'+
+  '<form id="weatherSettings"><fieldset disabled><legend>Outside weather</legend>'+
+  '<p id="weatherStatus" class="c-note">Open-Meteo outside temperature for the header and frost guard.</p>'+
+  '<button type="button" id="locateMe" class="c-btn">Use this device\'s location</button>'+
+  '<label>Place, or latitude,longitude<input name="place" maxlength="60" placeholder="Banff or 51.18,-115.57" required></label>'+
+  '<button id="saveWeather" class="c-btn">Save location</button>'+
+  '<button type="button" id="clearWeather" class="c-btn">Clear location</button></fieldset>'+
+  '<p id="weatherResult" class="c-note" role="status"></p></form></section>';
  var a=$('alert');
  if(a){a.className='c-alert';a.setAttribute('role','status');
   a.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3L22 20H2Z M12 9v5 M12 17.2v.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="cAlertT" class="c-atx"></span><button id="cKeep" class="c-keep">Keep running</button>';}
@@ -146,8 +154,9 @@ function build(){
    '</div>'+
    '<div class="c-tset" id="mFrost"><div class="c-sh">Frost guard</div>'+
     togRow('frBoost','Boost if it keeps dropping','level 5 when it falls well below the start temp')+
-    togRow('frIdle','Idle on cold nights','if it needs to restart soon after a stop, it idles at level 1 instead of cycling')+
+    togRow('frIdle','Idle on cold nights','if a stop would mean a restart soon, it idles at level 1 instead of cycling - predicted from how fast the room cools and the outside temperature')+
     stepRow('coldRest','Cold night if it restarts within','of the last stop')+
+    '<div class="c-note" id="fLearn"></div>'+
    '</div>'+
    '<div class="c-tset"><div class="c-sh">Both modes</div>'+
     togRow('dispManual','Heater display takes over','STOP on the heater\'s own display switches to Manual')+
@@ -326,6 +335,13 @@ function renderTh(){
   TOG[g].forEach(function(rk){var row=$('r_'+rk);if(row)row.classList.toggle('dis',on===false)})}
  if($('mThermo')){$('mThermo').style.display=mode=='frost'?'none':'';$('mFrost').style.display=mode=='thermo'?'none':''}
  $('rNow').textContent=r.t===null||r.t===undefined?'':(F?Math.round(r.t*9/5+32):r.t.toFixed(1))+u;
+ if($('fLearn')){var L=[];if(a.lag!=null)L.push('room warms ~'+Math.round(a.lag)+' min after a start');
+  if(a.rest===-1)L.push('a stop now would not need a restart');else if(a.rest!=null)L.push('a stop now would rest ~'+dur(a.rest*60));
+  $('fLearn').textContent=L.length?'Learned: '+L.join(' · ')+'.':'Learns the room\'s cooling and warm-up over the first cycle.'}
+ var wx=j.wx||{},we=$('cWx');
+ if(we){we.hidden=wx.t==null;if(wx.t!=null){var wt='Outside '+(F?Math.round(wx.t*9/5+32):Math.round(wx.t))+u;
+  we.textContent='\u2601 '+(F?Math.round(wx.t*9/5+32):Math.round(wx.t))+u;we.setAttribute('aria-label',wt);
+  we.title=wt+(wx.place?' · '+wx.place:'')+' · '+(wx.src=='phone'?'via this phone':'Open-Meteo')+' · '+dur(wx.age)+' old'}}
 }
 function niceStep(span){var c=[1,2,5,10,20];for(var i=0;i<c.length;i++)if(span/c[i]<=4)return c[i];return 50}
 function drawRoom(){

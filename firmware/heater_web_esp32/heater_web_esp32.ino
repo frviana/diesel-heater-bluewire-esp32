@@ -222,7 +222,7 @@ const char* AP_PASS   = "heater123";
 #else
 #define LED_MAX     0        // ESP32-C5: GPIO27 is the RGB LED and a boot pin
 #endif
-#define FW_VER      "2.3.6"
+#define FW_VER      "2.4.0"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -403,6 +403,8 @@ void tickHist() {
 #include "network_config.h"
 #include "controller_config.h"
 #include "heater_log.h"
+String jsonEsc(const String &in);
+#include "weather.h"
 
 // ---- master shut-off + keep-running check ----
 SafeCfg scfg;
@@ -454,6 +456,8 @@ void loadAuto() {
     acfg.coldRestMin = prefs.getUShort("aCold", d.coldRestMin); acfg.dispManual = prefs.getBool("aDisp", d.dispManual);
     acfg.chGuard = prefs.getBool("aCG", d.chGuard); acfg.chFloor = prefs.getFloat("aCF", d.chFloor);
     if (acfg.mode > AM_FROST) acfg.mode = AM_MANUAL;
+    ast.lossK = prefs.getFloat("aLossK", NAN);
+    ast.warmLag = prefs.getFloat("aWLag", NAN);
     {   // a NaN saved by an older version would break the page's status data - put defaults back
         float *fs[] = { &acfg.sp, &acfg.ease, &acfg.onBand, &acfg.offBand, &acfg.frostOn, &acfg.frostOff, &acfg.chFloor };
         float  df[] = { d.sp, d.ease, d.onBand, d.offBand, d.frostOn, d.frostOff, d.chFloor };
@@ -734,7 +738,11 @@ void tickAuto() {
     in.runStartMs = runStartMs;
     in.offSinceMs = offSinceMs;
     in.noStart = sst.hiLatched;
+    in.outC = Weather::now();
     autoStep(acfg, in, ast, aout, unitF);
+    static float savedK = NAN, savedLag = NAN;      // learned once per off period / start: save when it changes
+    if (ast.lossK != savedK && !(isnan(ast.lossK) && isnan(savedK))) { savedK = ast.lossK; prefs.putFloat("aLossK", savedK); }
+    if (ast.warmLag != savedLag && !(isnan(ast.warmLag) && isnan(savedLag))) { savedLag = ast.warmLag; prefs.putFloat("aWLag", savedLag); }
     if (aout.log[0]) addLog(aout.log);
     switch (aout.cmd) {
         case AC_ON:
@@ -869,7 +877,7 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":236,\"board\":\"" HEATER_BOARD_ID "\",\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":240,\"board\":\"" HEATER_BOARD_ID "\",\"state\":\""; j += jsonEsc(S.state); j += "\"";
     j += ",\"connection\":\""; j += NetworkConfig::connectionType(); j += '"';
     int8_t rssi = 0;
     j += ",\"rssi\":"; j += NetworkConfig::signalDbm(rssi) ? String(static_cast<int>(rssi)) : String("null");
@@ -947,6 +955,8 @@ void handleStatus() {
     j += ",\"gBump\":";   j += gApplied;
     j += ",\"gMsg\":\""; j += jsonEsc(acfg.chGuard ? String(gst.msg) : String("")); j += "\"";
     j += ",\"coldNight\":"; j += ast.coldNight ? "true" : "false";
+    j += ",\"rest\":";   j += isnan(ast.rest) ? "null" : isinf(ast.rest) ? "-1" : String((long)ast.rest);
+    j += ",\"lag\":";    j += isnan(ast.warmLag) ? "null" : String(ast.warmLag, 1);
     j += ",\"target\":";   j += aout.target;
     j += ",\"need\":";     if (acfg.mode == AM_THERMO && acfg.thSmooth && !isnan(ast.need)) j += String(ast.need, 1); else j += "null";
     j += ",\"msg\":\"";   j += jsonEsc(acfg.mode == AM_MANUAL ? String("") : String(aout.msg)); j += "\"}";
@@ -960,6 +970,7 @@ void handleStatus() {
     j += ",\"left\":";      j += safeLeftS(scfg, sst, millis());
     j += ",\"ask\":";       j += sst.mtAsking ? "true" : "false";
     j += "}";
+    j += ",\"wx\":";     j += Weather::json();
     j += ",\"ip\":\"";     j += (server.overBle() ? (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : WiFi.softAPIP().toString())
                                        : httpServer.client().localIP().toString()); j += "\"";
     j += ",\"log\":\"";    j += lg; j += "\"}";
@@ -1154,6 +1165,7 @@ static const struct { const char *path; void (*handle)(); } settingsRoutes[] = {
     {"/api/time", ClockConfig::handle},
     {"/api/controller", ControllerConfig::handle},
     {"/api/room-sensor", []() { room.handle(); }},
+    {"/api/weather", Weather::handle},
     {"/api/heater-log/settings", handleHeaterLogSettings},
 };
 
@@ -1239,6 +1251,7 @@ void setup() {
     lastLightS = prefs.getInt("light", -1);
     loadAuto();
     loadSafe();
+    Weather::begin();
     room.begin();
 
     NetworkConfig::begin();
@@ -1283,6 +1296,7 @@ void loop() {
     BleWeb::tick(handleBleRequest);
     NetworkConfig::tick();
     ClockConfig::tick();
+    diagStage(DS_WEB);  Weather::tick();
     diagStage(DS_OTA);  ArduinoOTA.handle();
     diagStage(DS_BUS);  pollBlueWire();
     diagStage(DS_ROOM); room.tick();
