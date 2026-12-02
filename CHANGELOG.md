@@ -2,6 +2,10 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.3.4
+
+- The ESP32-C5 build reads a DHT22 with a 1 ms pulse timeout. The Adafruit reader holds interrupts off long enough to reboot that single-core board when the sensor does not answer. The classic ESP32 build still uses the Adafruit library.
+
 ## v2.3.3
 
 - The firmware build selects the board. There is no board picker in Settings. The classic ESP32 build keeps blue wire GPIO27, DHT22 GPIO32, DS18B20 GPIO33, and the RGB light show on GPIO16.
