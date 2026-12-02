@@ -1,4 +1,10 @@
 #pragma once
+// The chip target has to be known here. A .cpp file that includes this header
+// before Arduino.h would otherwise lock in the classic pins, then compile the
+// ESP32-C5 driver against GPIO33 and GPIO27.
+#if __has_include(<sdkconfig.h>)
+#include <sdkconfig.h>
+#endif
 // The firmware build selects the board. A Settings control cannot change the
 // CPU. Classic ESP32 pins stay as they are. The ESP32-C5 header that matches
 // the ESP32-S3-DevKitC-1 pinout uses different pins.

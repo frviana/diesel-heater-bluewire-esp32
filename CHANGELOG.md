@@ -2,6 +2,10 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.3.5
+
+- The ESP32-C5 driver was talking to the classic pin numbers. The DS18B20 reader used GPIO33, which this chip does not have, and the blue wire used GPIO27, the onboard LED. Both now use the C5 map: DS18B20 on GPIO10 and the blue wire on GPIO23.
+
 ## v2.3.4
 
 - The ESP32-C5 build reads a DHT22 with a 1 ms pulse timeout. The Adafruit reader holds interrupts off long enough to reboot that single-core board when the sensor does not answer. The classic ESP32 build still uses the Adafruit library.

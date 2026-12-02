@@ -90,6 +90,7 @@ uint8_t readByte() {
 #include "hal/gpio_ll.h"
 
 namespace DsBus {
+static_assert(PIN == 10, "ESP32-C5 DS18B20 driver must use GPIO10");
 void prepare() {
     gpio_ll_input_enable(&GPIO, PIN);
     gpio_ll_pullup_en(&GPIO, PIN);

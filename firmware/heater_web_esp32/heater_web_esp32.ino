@@ -222,7 +222,7 @@ const char* AP_PASS   = "heater123";
 #else
 #define LED_MAX     0        // ESP32-C5: GPIO27 is the RGB LED and a boot pin
 #endif
-#define FW_VER      "2.3.4"
+#define FW_VER      "2.3.5"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -869,7 +869,7 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":234,\"board\":\"" HEATER_BOARD_ID "\",\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":235,\"board\":\"" HEATER_BOARD_ID "\",\"state\":\""; j += jsonEsc(S.state); j += "\"";
     j += ",\"connection\":\""; j += NetworkConfig::connectionType(); j += '"';
     j += ",\"monitorOnly\":"; j += ControllerConfig::monitorOnly() ? "true" : "false";
     j += ",\"clockReady\":"; j += clockOk() ? "true" : "false";
