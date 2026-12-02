@@ -8,6 +8,7 @@
 namespace BleWeb {
 inline bool begin() { return false; }
 inline void tick(void (*)(char *, BleReply &)) {}
+inline bool rssi(int8_t &) { return false; }
 }
 #else
 #include <NimBLEDevice.h>
@@ -194,6 +195,20 @@ static void tick(Handler handler) {
         touched = millis();
     }
     xSemaphoreGive(mutex);
+}
+
+// RSSI of the phone connected over Bluetooth, in dBm.
+extern "C" int ble_gap_conn_rssi(uint16_t conn_handle, int8_t *out_rssi);
+static bool rssi(int8_t &out) {
+    if (!mutex) return false;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    uint16_t handle = peer;
+    xSemaphoreGive(mutex);
+    if (handle == BLE_HS_CONN_HANDLE_NONE) return false;
+    int8_t value = 0;
+    if (ble_gap_conn_rssi(handle, &value) != 0 || value >= 0) return false;
+    out = value;
+    return true;
 }
 }
 #endif

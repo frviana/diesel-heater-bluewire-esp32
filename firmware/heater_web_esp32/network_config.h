@@ -1,8 +1,10 @@
 #pragma once
 
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <Preferences.h>
 #include "web_exchange.h"
+#include "ble_web.h"
 
 namespace NetworkConfig {
 struct Settings {
@@ -142,6 +144,26 @@ static String quote(const char *value) {
 static const char *connectionType() {
     if (server.overBle()) return "bluetooth";
     return apRunning && httpServer.client().localIP() == WiFi.softAPIP() ? "hotspot" : "wifi";
+}
+
+// Strength of the path this request arrived on, in dBm. False when it is unknown.
+static bool signalDbm(int8_t &out) {
+    if (server.overBle()) return BleWeb::rssi(out);
+    if (apRunning && httpServer.client().localIP() == WiFi.softAPIP()) {
+        wifi_sta_list_t stations{};
+        if (esp_wifi_ap_get_sta_list(&stations) != ESP_OK || stations.num <= 0) return false;
+        int count = stations.num > ESP_WIFI_MAX_CONN_NUM ? ESP_WIFI_MAX_CONN_NUM : stations.num;
+        int best = -127;
+        for (int i = 0; i < count; ++i) if (stations.sta[i].rssi > best) best = stations.sta[i].rssi;
+        if (best >= 0) return false;
+        out = static_cast<int8_t>(best);
+        return true;
+    }
+    if (WiFi.status() != WL_CONNECTED) return false;
+    int reading = WiFi.RSSI();
+    if (reading >= 0) return false;
+    out = static_cast<int8_t>(reading);
+    return true;
 }
 
 static void scan() {

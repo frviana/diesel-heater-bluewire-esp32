@@ -22,6 +22,7 @@
 .lamp{display:flex;flex-direction:column;align-items:center;gap:4px}
 .lamp div{width:52px;max-width:100%;height:40px;border-radius:8px;background:#0f1114;border:1px solid #1d2026;display:flex;align-items:center;justify-content:center}
 .lamp span{font-size:9px;font-weight:700;letter-spacing:.12em;color:#8b96a3}
+.lamp span.db{letter-spacing:0;font-variant-numeric:tabular-nums}
 .lcdtxt{width:100%;box-sizing:border-box;background:#061016;border:1px solid #12303d;border-radius:8px;padding:8px 12px;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px;font-weight:700;letter-spacing:.08em;color:#7fe3ff;text-align:center;min-height:19px}
 .lvcard{background:#0b0c0f;border:1px solid #1d2026;border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .lvh{display:flex;justify-content:space-between;align-items:baseline}
@@ -105,7 +106,9 @@ function buildDial(){
  $('dial').innerHTML=o;gUnitBuilt=H.unit;
 }
 var lampsBuilt=false;
-function lamps(){lampsBuilt=true;var o='';LAMPS.forEach(function(l){o+='<div class="lamp"><div><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="ln" id="lp'+l[0]+'" d="'+l[1]+'"/></svg></div><span>'+l[0]+'</span></div>'});$('lamps').innerHTML=o}
+function lamps(){lampsBuilt=true;var o='';LAMPS.forEach(function(l){
+ if(l[0]==='LINK'){o+='<div class="lamp" id="lampLINK"><div><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="ln" data-bar="4" d="M2 9a15 15 0 0 1 20 0"/><path class="ln" data-bar="3" d="M5.5 12.5a10 10 0 0 1 13 0"/><path class="ln" data-bar="2" d="M9 16a5 5 0 0 1 6 0"/><circle data-bar="1" cx="12" cy="19.5" r="1.3" fill="#262a31"/></svg></div><span id="lampLINKL">LINK</span></div>';return}
+ o+='<div class="lamp"><div><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="ln" id="lp'+l[0]+'" d="'+l[1]+'"/></svg></div><span>'+l[0]+'</span></div>'});$('lamps').innerHTML=o}
 function lamp(n,on,col){var p=$('lp'+n);p.style.stroke=on?col:'#262a31';p.parentNode.style.filter=on?'drop-shadow(0 0 5px '+col+')':'none'}
 function draw(j,d){
  if(!lampsBuilt)lamps();
@@ -115,7 +118,9 @@ function draw(j,d){
  $('gR').textContent=has?fmtT(d.c,d.approx)+u:'---';
  $('needle').style.transform='rotate('+n1(has?ang(T(d.c)):ang(0))+'deg)';
  $('gauge').setAttribute('aria-label','Chamber temperature gauge, '+(has?fmtT(d.c,d.approx)+u:'no reading'));
- lamp('GLOW',d.glow,'#ffb000');lamp('FAN',d.fan,'#3ddc84');lamp('PUMP',d.pump,'#ffb000');lamp('FAULT',d.fault,'#ff3b30');lamp('LINK',!j.stale,'#4da3ff');
+ lamp('GLOW',d.glow,'#ffb000');lamp('FAN',d.fan,'#3ddc84');lamp('PUMP',d.pump,'#ffb000');lamp('FAULT',d.fault,'#ff3b30');
+ var link=linkSig($('lampLINK'),$('lampLINK').querySelector('svg'),$('lampLINKL'),'LINK','#262a31');
+ $('lampLINK').querySelector('div').style.filter=link.n?'drop-shadow(0 0 5px '+link.col+')':'none';
  var t=d.dead?d.dead+' · '+d.desc.toUpperCase():d.lcdThermo?'THERMOSTAT · LCD SETS THE HEAT':d.off?'OFF · '+(d.volts?d.volts+' V ':'')+'STANDBY':
   d.run&&!d.starting?'RUN · LV '+d.level+' · '+(j.mode=='PB'?'PIGGYBACK':'STANDALONE'):d.fault?'FAULT'+(d.ecodeStr?' · '+d.ecodeStr:'')+(d.canClear?' · START CLEARS':''):
   d.label+' · '+d.desc.toUpperCase();
@@ -129,5 +134,5 @@ function draw(j,d){
  bx.disabled=!xOn;bx.style.background=xOn?'#3a1210':'#130d0d';bx.style.borderColor=xOn?'#ff3b30':'#2a1a1a';bx.style.color=xOn?'#ffb3ad':'#8a6460';
 }
 </script>
-<script src="/core.js?v=235"></script>
+<script src="/core.js?v=236"></script>
 </body></html>
