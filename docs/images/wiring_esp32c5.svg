@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="900" viewBox="0 0 800 900" role="img" aria-labelledby="title desc">
+  <title id="title">ESP32-C5 heater and sensor wiring</title>
+  <desc id="desc">GPIO23 connects through a BSS138 module to the heater blue wire, with 10 kΩ pull-ups to 3.3 V and regulated 5 V. The DHT22 uses 3.3 V, ground, and GPIO6, with a 10 kΩ pull-up when the module does not have one. The DS18B20 uses 3.3 V for VDD, GPIO10 for DQ, and a 4.7 kΩ pull-up from DQ to 3.3 V. GPIO27, GPIO28, GPIO13, GPIO14, GPIO11, and GPIO12 are left unconnected. All grounds are common.</desc>
+  <rect width="800" height="900" rx="16" fill="#f5f8fc"/>
+  <g font-family="system-ui, sans-serif" fill="#172638">
+    <text x="28" y="39" font-size="23" font-weight="700">ESP32-C5 heater and sensor wiring</text>
+    <text x="28" y="64" font-size="14">S3-DevKitC-1-style header. Sensors use 3.3 V. Do not use 5 V or VBAT for a sensor.</text>
+    <g fill="#fff" stroke="#a4b5c8" stroke-width="2">
+      <rect x="28" y="84" width="162" height="242" rx="10"/>
+      <rect x="248" y="84" width="304" height="242" rx="10"/>
+      <rect x="610" y="167" width="162" height="159" rx="10"/>
+    </g>
+    <g font-weight="700" font-size="17">
+      <text x="48" y="114">ESP32-C5</text>
+      <text x="269" y="114">BSS138 module · one channel</text>
+      <text x="631" y="196">Heater harness</text>
+    </g>
+    <g font-size="14">
+      <text x="175" y="154" text-anchor="end">3V3</text>
+      <text x="175" y="261" text-anchor="end">GPIO23</text>
+      <text x="265" y="141">LV</text>
+      <text x="535" y="141" text-anchor="end">HV</text>
+      <text x="622" y="154">Regulated 5 V</text>
+      <text x="265" y="245">LV1</text>
+      <text x="535" y="245" text-anchor="end">HV1</text>
+      <text x="631" y="261">Blue · data</text>
+      <text x="631" y="314">Black · ground</text>
+      <text x="75" y="314">GND</text>
+      <text x="366" y="314">GND</text>
+      <text x="338" y="204">10 kΩ</text>
+      <text x="464" y="204">10 kΩ</text>
+      <text x="28" y="352">GPIO23 is on the right header, between GPIO24 and GPIO15. Fit the pull-ups externally if the module has none.</text>
+      <text x="28" y="374">All GND connections share the same ground, including the 5 V supply.</text>
+    </g>
+    <g fill="none" stroke="#97500a" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M190 149H322V183l-6 5 12 6-12 6 12 6-6 5V256"/>
+      <path d="M600 149H446V183l-6 5 12 6-12 6 12 6-6 5V256"/>
+    </g>
+    <g fill="none" stroke="#2266ae" stroke-width="3">
+      <path d="M190 256H365M435 256H610"/>
+      <rect x="365" y="240" width="70" height="32" rx="5"/>
+    </g>
+    <text x="400" y="260" text-anchor="middle" font-size="12">BSS138</text>
+    <g fill="#2266ae">
+      <circle cx="322" cy="256" r="4"/>
+      <circle cx="446" cy="256" r="4"/>
+    </g>
+    <path d="M109 326V348H691V326M400 326V348" fill="none" stroke="#45566b" stroke-width="2.5"/>
+    <circle cx="400" cy="348" r="4" fill="#45566b"/>
+
+    <rect x="28" y="400" width="744" height="176" rx="10" fill="#fff" stroke="#a4b5c8" stroke-width="2"/>
+    <text x="48" y="429" font-size="17" font-weight="700">DHT22 temperature and humidity</text>
+    <g fill="#f5f8fc" stroke="#a4b5c8" stroke-width="1.5">
+      <rect x="48" y="446" width="150" height="110" rx="8"/>
+      <rect x="582" y="446" width="170" height="110" rx="8"/>
+    </g>
+    <g font-size="14">
+      <text x="62" y="467" font-weight="700">ESP32-C5</text>
+      <text x="596" y="467" font-weight="700">DHT22</text>
+      <text x="184" y="492" text-anchor="end">3V3</text>
+      <text x="184" y="522" text-anchor="end">GPIO6</text>
+      <text x="184" y="552" text-anchor="end">GND</text>
+      <text x="596" y="492">+</text>
+      <text x="596" y="522">data</text>
+      <text x="596" y="552">−</text>
+      <text x="405" y="508">10 kΩ</text>
+    </g>
+    <path d="M198 487H582M390 487v6l-5 3 10 4-10 4 10 4-5 3v8"
+          fill="none" stroke="#97500a" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M198 517H582" stroke="#2266ae" stroke-width="3"/>
+    <path d="M198 547H582" stroke="#45566b" stroke-width="2.5"/>
+    <circle cx="390" cy="487" r="4" fill="#97500a"/>
+    <circle cx="390" cy="517" r="4" fill="#2266ae"/>
+    <text x="48" y="592" font-size="13">GPIO6 is on the left header, between GPIO1 and GPIO7. Skip the 10 kΩ resistor when the module already has a pull-up.</text>
+
+    <rect x="28" y="612" width="744" height="176" rx="10" fill="#fff" stroke="#a4b5c8" stroke-width="2"/>
+    <text x="48" y="641" font-size="17" font-weight="700">DS18B20 temperature sensor</text>
+    <g fill="#f5f8fc" stroke="#a4b5c8" stroke-width="1.5">
+      <rect x="48" y="658" width="150" height="110" rx="8"/>
+      <rect x="582" y="658" width="170" height="110" rx="8"/>
+    </g>
+    <g font-size="14">
+      <text x="62" y="679" font-weight="700">ESP32-C5</text>
+      <text x="596" y="679" font-weight="700">DS18B20 probe</text>
+      <text x="184" y="704" text-anchor="end">3V3</text>
+      <text x="184" y="734" text-anchor="end">GPIO10</text>
+      <text x="184" y="764" text-anchor="end">GND</text>
+      <text x="596" y="704">VDD</text>
+      <text x="596" y="734">DQ · data</text>
+      <text x="596" y="764">GND</text>
+      <text x="405" y="720">4.7 kΩ</text>
+    </g>
+    <path d="M198 699H582M390 699v6l-5 3 10 4-10 4 10 4-5 3v8"
+          fill="none" stroke="#97500a" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M198 729H582" stroke="#2266ae" stroke-width="3"/>
+    <path d="M198 759H582" stroke="#45566b" stroke-width="2.5"/>
+    <circle cx="390" cy="699" r="4" fill="#97500a"/>
+    <circle cx="390" cy="729" r="4" fill="#2266ae"/>
+
+    <text x="28" y="824" font-size="14" font-weight="700">Leave these pins unconnected</text>
+    <text x="28" y="848" font-size="14">GPIO27 onboard RGB LED and boot strap · GPIO28 BOOT · GPIO13 / GPIO14 USB · GPIO11 / GPIO12 serial</text>
+    <text x="28" y="872" font-size="14">GPIO10 is on the left header, between GPIO9 and GPIO26. The fuel sender is not wired here.</text>
+  </g>
+</svg>

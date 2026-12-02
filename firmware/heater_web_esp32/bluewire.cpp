@@ -233,6 +233,7 @@ bool begin(int pollSeconds, bool listenOnly, bool trace) {
     Startup startup{xSemaphoreCreateBinary(), pollSeconds, false};
     // Keep GPIO edge interrupts off the Arduino loop core. The DHT22
     // library disables interrupts on its core while reading the sensor.
+    // A single-core board, such as the ESP32-C5, has only core 0.
     const BaseType_t core = portNUM_PROCESSORS > 1 ? 1 - xPortGetCoreID() : 0;
     if (commands && status && events && traceFrames && startup.done &&
         xTaskCreatePinnedToCore(busTask, "bluewire", 4096, &startup, 3, nullptr, core) == pdPASS) {

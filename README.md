@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**ESP32-only firmware v2.3.2.** The ESP32 runs both the blue-wire protocol and the web controller. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the ESP32's 3.3 V GPIO. The port has passed simulated bus tests and is running on a physical heater.
+**Firmware v2.3.3.** The build selects the board. The classic ESP32 and the ESP32-C5 each get their own firmware, and that firmware fixes the pins. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the 3.3 V GPIO. The classic port has passed simulated bus tests and is running on a physical heater.
 
 ![The three page styles](docs/images/page_styles.png)
 
@@ -16,14 +16,14 @@ Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for buildin
 - **Stats**: this run, how long it took to light, run time today, total hours, number of starts. Saved through power cuts.
 - **Graph** of chamber temperature for the last hour.
 - **Alerts**: fault, flame-out (glow plug coming back on mid-run, or the chamber dropping fast), slow ignition, not warming up, low / high battery.
-- **Room sensor + auto modes**: choose a DHT22 on GPIO32 or a DS18B20 on GPIO33 in Settings. *Thermostat* holds a room setpoint by finding the power level that holds it ("smooth hold" - eases down on the way up, then trims one level at a time, remembers the level that worked); *Frost guard* starts at a low temperature, runs low, shuts off. Guard rails on everything: minimum run and rest times, max starts per hour, cold-night idle, no starts without a room reading. Every rail has its own switch. Both sensors feed those modes the same way. The DS18B20 has no humidity reading.
+- **Room sensor + auto modes**: choose a DHT22 or a DS18B20 in Settings. On the classic ESP32 those pins are GPIO32 and GPIO33. On the ESP32-C5 they are GPIO6 and GPIO10. *Thermostat* holds a room setpoint by finding the power level that holds it ("smooth hold" - eases down on the way up, then trims one level at a time, remembers the level that worked); *Frost guard* starts at a low temperature, runs low, shuts off. Guard rails on everything: minimum run and rest times, max starts per hour, cold-night idle, no starts without a room reading. Every rail has its own switch. Both sensors feed those modes the same way. The DS18B20 has no humidity reading.
 - **Chamber guard**: if the chamber sits under a floor (default 120 °C) while lit it adds a level, so a low burn doesn't coke the heater.
 - **Master shut-off**: room over 75 °F for a minute → heater off, in every mode. A long Manual run gets asked "keep it running?" and stops if nobody answers.
 - **History page**: 24 h / 7 d / 30 d / year - run time by level, starts, light-up times, room low/high, shut-offs and faults. Kept on the ESP32's flash through power cuts.
 - **Black box** (`/diag`): why it last restarted, uptime, lowest free memory, WiFi signal, last web request; watches its own loop and web server and restarts itself if they hang. An ESP32 restart never touches the heater.
 - **Three page styles** you pick from a dropdown: a burner cutaway, an OEM-style 7-segment LCD, and a car-cluster gauge. °C / °F. Home-screen icon and web manifest, so "Add to home screen" looks right.
-- **RGB LED light show** on boards that have one on GPIO16: heartbeat when idle, flickering flame that grows with the level, glow-plug throb, cooling glow, red fault flashes.
-- **Bluetooth browser access** to the same dashboard, including Wi-Fi and hotspot settings.
+- **RGB LED light show** on the classic ESP32, where the onboard LED is GPIO16: heartbeat when idle, flickering flame that grows with the level, glow-plug throb, cooling glow, red fault flashes. The ESP32-C5 build leaves that show off. GPIO27 on that board is the onboard LED and a boot pin.
+- **Bluetooth browser access** on the classic ESP32, to the same dashboard, including Wi-Fi and hotspot settings. The ESP32-C5 build uses Wi-Fi and the hotspot. Bluetooth does not fit its app slot.
 - **Log downloads** from the dashboard and History page.
 - **Over-the-air updates** for the ESP32, mDNS (`http://heater.local`), and a fallback WiFi hotspot.
 
@@ -53,13 +53,15 @@ See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCa
 
 ## Parts
 
-- ESP32-WROOM dev board and a regulated 5 V supply, such as USB or a 12 V to 5 V converter.
+- One development board and a regulated 5 V supply, such as USB or a 12 V to 5 V converter. Use an ESP32-WROOM board for the classic build, or an ESP32-C5-WROOM-1 board whose header matches the ESP32-S3-DevKitC-1 pinout for the C5 build. Flash the firmware built for that chip.
 - BSS138 bidirectional logic-level converter module. One channel is enough.
 - Two **10 kΩ pull-up resistors** for a discrete BSS138 circuit or a module without onboard pull-ups. A module with 10 kΩ pull-ups on both sides already provides both resistors.
 - Jumper wires.
-- One room sensor for auto modes, chosen in Settings. A DHT22 / AM2302 uses GPIO32. A bare four-pin DHT22 needs its own **10 kΩ** data pull-up to 3.3 V. A DS18B20 uses GPIO33 and a **4.7 kΩ** pull-up from DQ to 3.3 V. Install Adafruit's DHT Sensor Library and Adafruit Unified Sensor for the ESP32 sketch. The DS18B20 reader is included in the sketch.
+- One room sensor for auto modes, chosen in Settings. A bare four-pin DHT22 needs its own **10 kΩ** data pull-up to 3.3 V. A DS18B20 needs a **4.7 kΩ** pull-up from DQ to 3.3 V. Power either sensor from 3.3 V. Install Adafruit's DHT Sensor Library and Adafruit Unified Sensor for the sketch. The DS18B20 reader is included in the sketch.
 
-## ESP32-only wiring
+## Classic ESP32 wiring
+
+The classic build uses these pins. An existing board keeps this wiring.
 
 ![ESP32 wiring for the BSS138 heater interface on GPIO27, a DS18B20 on GPIO33, and a two-wire resistive fuel sender on GPIO34 through a protected, filtered divider](docs/images/wiring_bss138.svg)
 
@@ -77,12 +79,32 @@ See the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md) for the KiCa
 
 Choose **DS18B20 on GPIO 33** in Settings to read that sensor. The fuel sender still needs firmware that supports it. Check the probe pinout and use a fuel sender whose manufacturer permits the circuit's excitation for the intended installation. [Rev C sensor schematic](hardware/bluewire-usbc-rev-c/schematic.pdf)
 
+## ESP32-C5 wiring
+
+Flash the **ESP32C5 Dev Module** build. The pictured board is an ESP32-C5-WROOM-1 with the ESP32-S3-DevKitC-1 header. GPIO27 is broken out, and it is also the onboard RGB LED and a boot strapping pin, so the blue wire does not use it.
+
+![ESP32-C5 wiring for the BSS138 heater interface on GPIO23, a DHT22 on GPIO6, and a DS18B20 on GPIO10](docs/images/wiring_esp32c5.svg)
+
+| Connection | Wiring |
+|------------|--------|
+| Low-side supply | ESP32-C5 **3V3** → converter **LV** |
+| High-side supply | Regulated **5 V** → converter **HV** |
+| Low-side data | ESP32-C5 **GPIO23** ↔ converter **LV1**. On the right header, between GPIO24 and GPIO15. |
+| High-side data | Converter **HV1** ↔ heater **blue** wire. The original LCD can stay connected to the same bus. |
+| Ground | Join ESP32-C5 **GND**, converter **GND**, 5 V supply ground, and heater **black** wire. |
+| Heater red wire | Leave it on the original display harness. Keep it separate from the converter's regulated 5 V supply. |
+| Optional DHT22 | **+** → **3V3**, **−** → **GND**, **data** → **GPIO6**. On the left header, between GPIO1 and GPIO7. For a bare sensor, fit a **10 kΩ** resistor from data to **3V3**. |
+| Optional DS18B20 | **VDD** → **3V3**, **DQ** → **GPIO10**, **GND** → common ground. On the left header, between GPIO9 and GPIO26. Fit a **4.7 kΩ** pull-up from **DQ** to **3V3**. |
+| Leave free | **GPIO27** (onboard RGB LED and boot strap), **GPIO28** (BOOT), **GPIO13** and **GPIO14** (USB), **GPIO11** and **GPIO12** (serial console). |
+
+Settings still chooses DHT22 or DS18B20. The page names GPIO6 and GPIO10, and it shows **Board: ESP32-C5**. The fuel-sender circuit from the classic diagram is not used here, because GPIO34 does not exist on this chip and that sender has no firmware yet. This build does not include Bluetooth. Use the Wi-Fi dashboard or the hotspot.
+
 Use one **10 kΩ** pull-up from **LV1 to 3V3** and one from **HV1 to regulated 5 V**. These resistors set the idle voltage on each side while allowing either end to pull the line low. This is the standard value on modules such as the [Adafruit BSS138 breakout](https://www.adafruit.com/product/757) and a starting value for the millisecond pulses on this bus. The heater and LCD can also contribute high-side pull-ups. Verify the idle levels and pulse edges on your heater before finalizing the circuit. The ESP32 GPIO must release the bus for a high level and drive it only to pull it low. For a discrete BSS138, connect the **gate to 3V3**, **source to LV1**, and **drain to HV1**. See [NXP application note AN10441](https://cdn-shop.adafruit.com/datasheets/AN10441.pdf).
 
 ## Setup
 
 1. Wire the dev-board build as shown above, or follow the [Rev C board guide](hardware/bluewire-usbc-rev-c/README.md).
-2. Install **ESP32 by Espressif Systems 3.3.11** in Arduino Boards Manager. Install **NimBLE-Arduino 2.5.2**, the **Adafruit DHT sensor library**, and **Adafruit Unified Sensor** in Library Manager. Select **ESP32 Dev Module** with **4 MB flash**. The sketch's [partition table](firmware/heater_web_esp32/partitions.csv) provides two 1600 KiB OTA slots and 768 KiB for LittleFS.
+2. Install **ESP32 by Espressif Systems 3.3.11** in Arduino Boards Manager. Install **NimBLE-Arduino 2.5.2**, the **Adafruit DHT sensor library**, and **Adafruit Unified Sensor** in Library Manager. For the classic board, select **ESP32 Dev Module**. For the ESP32-C5 board, select **ESP32C5 Dev Module**. Use **4 MB flash** and the sketch's [partition table](firmware/heater_web_esp32/partitions.csv), which provides two 1600 KiB OTA slots and 768 KiB for LittleFS. Upload only the build made for the chip on the board.
 3. Upload `firmware/heater_web_esp32/heater_web_esp32.ino` by USB. Upgrading from the default or v2.2.0 Minimal SPIFFS layout requires a USB upload of the new partition table. Export any logs you want to keep, or back up LittleFS and rebuild its image for the new partition size to migrate existing files. Upgrading a board that already uses the included partition table can be done over Wi-Fi.
 4. With home Wi-Fi settings blank, connect to the **HeaterCtl** hotspot with password `heater123` and open `http://192.168.4.1`. Open the **Settings** cog next to **Diesel Heater** to configure the network over the hotspot or a paired Bluetooth dashboard. You can also set optional home Wi-Fi defaults in the sketch before building.
 
@@ -107,7 +129,7 @@ The header shows the connection for the current dashboard session (**Bluetooth**
 - **Network** scans nearby 2.4 GHz networks and lets you choose one, enter a password, or join an open network. It reports the connected SSID and signal strength in dBm. You can also rename the fallback hotspot and set a new password. Leave its password field blank to keep the saved password. Changing a network can disconnect the current session. Reconnect through the new network, the fallback hotspot, or Bluetooth.
 - **Date & Time** syncs from the phone when the ESP32 clock is unset, including on an offline hotspot or Bluetooth session. Use **Sync from phone** for a manual sync. **Use phone timezone** fills the timezone field for the next sync. The saved IANA timezone controls local-day history and follows the rules bundled with the firmware. NTP continues on home Wi-Fi. After a power loss, an offline ESP32 needs a fresh sync before it has valid wall-clock time.
 - **Controller type** selects the verified **Standard BlueWire** protocol or **Listen-only (unknown controller)**. Restart after changing the type. Listen-only keeps the data pin in input mode and allows observations from the LCD and heater without transmitting. A controller with different commands needs a verified protocol definition before the app can control it.
-- **Room sensor** selects the **DHT22 on GPIO 32** or the **DS18B20 on GPIO 33**. The change is saved and used immediately. Power either sensor from 3.3 V, not through a level shifter. The DHT22 reports humidity. The DS18B20 reports temperature only, and the thermostat uses that temperature the same way.
+- **Room sensor** shows the board this firmware was built for and selects the **DHT22** or the **DS18B20**. The classic build reads GPIO 32 or GPIO 33. The ESP32-C5 build reads GPIO 6 or GPIO 10. The change is saved and used immediately. Power either sensor from 3.3 V, not through a level shifter. The DHT22 reports humidity. The DS18B20 reports temperature only, and the thermostat uses that temperature the same way.
 
 ### Download logs
 
@@ -165,6 +187,7 @@ On HTTP, network, clock, scan, controller, and room-sensor POST requests use the
 ```
 firmware/heater_bridge_nano/   Original Nano bus bridge, kept for reference and simulation
 firmware/heater_web_esp32/     ESP32 blue-wire and web controller
+    board_profile.h                             classic ESP32 and ESP32-C5 pin maps
     bluewire.cpp / bluewire*.h                  GPIO capture, RMT transmission and bus scheduling
     thermostat.h / safety.h / chamber_guard.h   auto modes, master shut-off, chamber floor
     heater_log.h                              event, telemetry and raw PWM trace storage
