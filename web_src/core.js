@@ -4,7 +4,8 @@
 var W=window,doc=document;
 function $(i){return doc.getElementById(i)}
 W.$=$;
-var H=W.H={j:null,d:null,unit:'C',unitHold:0,hist:null,gUnit:''};
+var H=W.H={j:null,d:null,unit:'C',unitHold:0,hist:null,gUnit:'',showDb:false};
+try{H.showDb=localStorage.getItem('heaterLinkDb')==='1'}catch(e){}
 var THEMES=[['burner','Burner'],['lcd','LCD'],['dash','Dash']];
 var PH={IDLE:['OFF','Standby'],START:['STARTING','Start requested'],FAN:['FAN UP','Fan spinning up'],
  PREHEAT:['PREHEAT','Glow plug heating'],IGNITION:['IGNITION','Fuel on, lighting'],RUN:['RUN','Burning'],
@@ -350,6 +351,47 @@ function drawRoom(){
  o+='<text class="g-ax" x="'+x0+'" y="106">-60 min</text><text class="g-ax" x="'+((x0+x1)/2)+'" y="106" text-anchor="middle">-30</text><text class="g-ax" x="'+x1+'" y="106" text-anchor="end">now</text>';
  g.innerHTML=o;
 }
+
+// Four bars: dot, inner arc, middle arc, outer arc. Thresholds are the usual Wi-Fi steps.
+function sigInfo(j){
+ var r=j?j.rssi:null;
+ if(r===null||r===undefined||r>=0)return {n:0,col:'#5c6770',db:'--'};
+ var n=r>=-55?4:r>=-67?3:r>=-75?2:1;
+ var col=n>=4?'#3ddc84':n===3?'#8be04e':n===2?'#ffd400':r>=-85?'#ff9f1a':'#ff4d2e';
+ return {n:n,col:col,db:r+' dBm'};
+}
+function paintSig(svg,info,dim){
+ if(!svg)return;
+ dim=dim||'#3a4452';
+ var bits=svg.querySelectorAll('[data-bar]');
+ for(var i=0;i<bits.length;i++){
+  var el=bits[i],on=+el.getAttribute('data-bar')<=info.n,c=on?info.col:dim;
+  if(el.tagName.toLowerCase()==='circle')el.setAttribute('fill',c);else el.style.stroke=c;
+ }
+}
+function bindSig(el){
+ if(!el||el.getAttribute('data-sig'))return;
+ el.setAttribute('data-sig','1');el.style.cursor='pointer';el.setAttribute('role','button');el.tabIndex=0;
+ function toggle(ev){
+  if(ev)ev.preventDefault();
+  H.showDb=!H.showDb;
+  try{localStorage.setItem('heaterLinkDb',H.showDb?'1':'0')}catch(e){}
+  if(W.render)W.render();
+ }
+ el.addEventListener('click',toggle);
+ el.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' ')toggle(ev)});
+}
+function linkSig(el,svg,label,fallback,dim){
+ var info=sigInfo(H.j||{});
+ bindSig(el);paintSig(svg,info,dim);
+ if(label){label.textContent=H.showDb?info.db:fallback;label.style.color=H.showDb?info.col:'';label.classList.toggle('db',!!H.showDb)}
+ if(el){
+  el.setAttribute('aria-pressed',H.showDb?'true':'false');
+  el.setAttribute('aria-label',H.showDb?('Signal '+info.db+', tap for bars'):('Signal '+(info.n?info.n+' of 4 bars':'unavailable')+', tap for dBm'));
+ }
+ return info;
+}
+W.linkSig=linkSig;
 
 function render(){
  if($('cSub')&&!H.fail)$('cSub').style.color='';

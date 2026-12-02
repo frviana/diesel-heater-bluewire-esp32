@@ -18,7 +18,8 @@
 .bezel{background:#16181c;border:1px solid #2b2f36;border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:16px;box-shadow:inset 0 1px 0 #30353d,0 10px 30px rgba(0,0,0,.5)}
 .lcd{background:#040506;border:2px solid #1a1f25;border-radius:12px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
 .lrow{display:flex;justify-content:space-between;align-items:center}
-.link{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em}
+.link{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;cursor:pointer}
+.link span.db{letter-spacing:0;font-variant-numeric:tabular-nums}
 .drow{display:flex;align-items:flex-start;justify-content:center;gap:8px;padding:4px 0}
 .dlab{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:6px;margin-right:4px;color:#29d3ff}
 .dlab span{font-size:10px;font-weight:700;letter-spacing:.1em;writing-mode:vertical-rl;transform:rotate(180deg)}
@@ -46,8 +47,8 @@
 <div class="bezel">
  <div class="lcd">
   <div class="lrow">
-   <div class="link" id="link" style="color:#29d3ff">
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="ln" d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.6" fill="currentColor"/></svg>
+   <div class="link" id="link">
+    <svg id="lsig" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="color:#1a3a44"><path class="ln" data-bar="4" d="M2 9a15 15 0 0 1 20 0"/><path class="ln" data-bar="3" d="M5.5 12.5a10 10 0 0 1 13 0"/><path class="ln" data-bar="2" d="M9 16a5 5 0 0 1 6 0"/><circle data-bar="1" cx="12" cy="19.5" r="1.6" fill="#1a3a44"/></svg>
     <span id="lmode">--</span>
    </div>
    <svg viewBox="0 0 176 14" width="176" height="14" aria-hidden="true">
@@ -109,7 +110,10 @@ function glyphs(txt,on,off){var o='';for(var i=0;i<txt.length;i++){var s=MAP[txt
 function fill(id,c){$(id).style.fill=c}
 function stroke(id,c){$(id).style.stroke=c}
 function draw(j,d){
- $('lmode').textContent=d.dead?'--':(j.mode||'--');$('link').style.color=j.stale?'#ff5a4d':CY;
+ var link=linkSig($('link'),$('lsig'),null,'','#1a3a44');
+ $('lmode').textContent=H.showDb?link.db:(d.dead?'--':(j.mode||'--'));
+ $('lmode').style.color=H.showDb?link.col:(j.stale?'#ff5a4d':CY);
+ $('lmode').classList.toggle('db',!!H.showDb);
  fill('lOff',d.off?CY:GH);fill('lStart',d.starting?CY:GH);fill('lRun',d.run&&!d.starting?CY:GH);fill('lCool',d.cool?CY:GH);fill('lErr',d.fault?'#ff3b30':GH);
  var txt='---',unit=H.unit=='F'?'°F':'°C',lab='CHAMBER',lit=false,say;
  if(d.dead){say='no data'}
@@ -135,5 +139,5 @@ function draw(j,d){
  var ks=$('keys').children;for(i=0;i<ks.length;i++){ks[i].disabled=!!j.monitorOnly;ks[i].className=d.run&&d.level==i+1?'sel':'';}
 }
 </script>
-<script src="/core.js?v=235"></script>
+<script src="/core.js?v=236"></script>
 </body></html>

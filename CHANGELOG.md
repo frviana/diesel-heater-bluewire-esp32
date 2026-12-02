@@ -2,6 +2,10 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.3.6
+
+- The Link icon on the burner, LCD, and dash pages shows the connection as bars and a colour. Tap it to read the strength in dBm. Wi-Fi uses the controller's signal to the router, the hotspot uses the phone's signal to the controller, and Bluetooth uses that connection.
+
 ## v2.3.5
 
 - The ESP32-C5 driver was talking to the classic pin numbers. The DS18B20 reader used GPIO33, which this chip does not have, and the blue wire used GPIO27, the onboard LED. Both now use the C5 map: DS18B20 on GPIO10 and the blue wire on GPIO23.

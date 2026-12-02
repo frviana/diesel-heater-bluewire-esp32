@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**Firmware v2.3.5.** The build selects the board. The classic ESP32 and the ESP32-C5 each get their own firmware, and that firmware fixes the pins. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the 3.3 V GPIO. The classic port has passed simulated bus tests and is running on a physical heater.
+**Firmware v2.3.6.** The build selects the board. The classic ESP32 and the ESP32-C5 each get their own firmware, and that firmware fixes the pins. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the 3.3 V GPIO. The classic port has passed simulated bus tests and is running on a physical heater.
 
 ![The three page styles](docs/images/page_styles.png)
 
@@ -22,6 +22,7 @@ Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for buildin
 - **History page**: 24 h / 7 d / 30 d / year - run time by level, starts, light-up times, room low/high, shut-offs and faults. Kept on the ESP32's flash through power cuts.
 - **Black box** (`/diag`): why it last restarted, uptime, lowest free memory, WiFi signal, last web request; watches its own loop and web server and restarts itself if they hang. An ESP32 restart never touches the heater.
 - **Three page styles** you pick from a dropdown: a burner cutaway, an OEM-style 7-segment LCD, and a car-cluster gauge. °C / °F. Home-screen icon and web manifest, so "Add to home screen" looks right.
+- **Link icon**: the bars and the colour follow the connection's signal strength. Tap the icon to show that strength in dBm, and tap again to return to the bars.
 - **RGB LED light show** on the classic ESP32, where the onboard LED is GPIO16: heartbeat when idle, flickering flame that grows with the level, glow-plug throb, cooling glow, red fault flashes. The ESP32-C5 build leaves that show off. GPIO27 on that board is the onboard LED and a boot pin.
 - **Bluetooth browser access** on the classic ESP32, to the same dashboard, including Wi-Fi and hotspot settings. The ESP32-C5 build uses Wi-Fi and the hotspot. Bluetooth does not fit its app slot.
 - **Log downloads** from the dashboard and History page.
