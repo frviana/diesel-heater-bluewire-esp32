@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**Firmware v2.3.4.** The build selects the board. The classic ESP32 and the ESP32-C5 each get their own firmware, and that firmware fixes the pins. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the 3.3 V GPIO. The classic port has passed simulated bus tests and is running on a physical heater.
+**Firmware v2.3.5.** The build selects the board. The classic ESP32 and the ESP32-C5 each get their own firmware, and that firmware fixes the pins. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the 3.3 V GPIO. The classic port has passed simulated bus tests and is running on a physical heater.
 
 ![The three page styles](docs/images/page_styles.png)
 

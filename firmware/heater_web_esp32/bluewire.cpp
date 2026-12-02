@@ -13,6 +13,9 @@
 #include <freertos/task.h>
 
 namespace BlueWire {
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+static_assert(DATA_PIN == 23, "ESP32-C5 blue wire must use GPIO23");
+#endif
 namespace {
 constexpr gpio_num_t busPin = static_cast<gpio_num_t>(DATA_PIN);
 using Line = char[120];
