@@ -31,10 +31,17 @@
       : offline + (data.hotspotIp ? ' · Hotspot ' + data.hotspotIp : '');
   }
   function showRoomSensor(data) {
-    byId('roomSensor').value = data.sensor;
+    const select = byId('roomSensor');
+    select.value = data.sensor;
+    const dht = select.querySelector('option[value="dht22"]');
+    const ds = select.querySelector('option[value="ds18b20"]');
+    if (dht && data.dhtPin != null) dht.textContent = 'DHT22 on GPIO ' + data.dhtPin;
+    if (ds && data.dsPin != null) ds.textContent = 'DS18B20 on GPIO ' + data.dsPin;
     byId('roomSensorResult').textContent = data.sensor === 'ds18b20'
-      ? 'Reading the DS18B20 on GPIO 33.'
-      : 'Reading the DHT22 on GPIO 32.';
+      ? 'Reading the DS18B20 on GPIO ' + data.pin + '.'
+      : 'Reading the DHT22 on GPIO ' + data.pin + '.';
+    const board = byId('boardLine');
+    if (board) board.textContent = 'Board: ' + (data.board === 'esp32-c5' ? 'ESP32-C5' : 'ESP32') + '. The firmware build chooses these pins.';
   }
   function showController(data) {
     byId('controllerType').value = data.selected;

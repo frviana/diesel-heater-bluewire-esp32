@@ -159,11 +159,18 @@
  *  v1.3 burner page, v1.2 C/F + poll button, v1.1 chamber table - see the
  *  READMEs in the project folder.
  *
- *  WIRING
- *    GPIO27 <-> BSS138 LV1/HV1 <-> heater blue wire, common ground
- *    GPIO16 = the board's own RGB LED (leave nothing plugged into 16)
- *    GPIO32 <- DHT22 data   3.3V -> DHT22 +   GND -> DHT22 -
- *    GPIO33 <- DS18B20 DQ   3.3V -> VDD       GND -> GND, 4.7k from DQ to 3.3V
+ *  WIRING  (the firmware build selects the board)
+ *    Classic ESP32:
+ *      GPIO27 <-> BSS138 LV1/HV1 <-> heater blue wire, common ground
+ *      GPIO16 = the board's own RGB LED (leave nothing plugged into 16)
+ *      GPIO32 <- DHT22 data   3.3V -> DHT22 +   GND -> DHT22 -
+ *      GPIO33 <- DS18B20 DQ   3.3V -> VDD       GND -> GND, 4.7k from DQ to 3.3V
+ *    ESP32-C5 (S3-DevKitC-1-style header):
+ *      GPIO23 <-> BSS138 LV1/HV1 <-> heater blue wire, common ground
+ *      GPIO6  <- DHT22 data   3.3V -> DHT22 +   GND -> DHT22 -
+ *      GPIO10 <- DS18B20 DQ   3.3V -> VDD       GND -> GND, 4.7k from DQ to 3.3V
+ *      Leave GPIO27 alone. It is the onboard RGB LED and a boot pin.
+ *      Leave GPIO13, GPIO14 (USB), GPIO11, GPIO12 (serial), and GPIO28 (BOOT).
  *    Settings chooses which sensor is read. The default is the DHT22.
  *
  *  SETUP
@@ -209,9 +216,13 @@ const char* WIFI_PASS = "";
 const char* HOSTNAME  = "heater";
 const char* AP_SSID   = "HeaterCtl";
 const char* AP_PASS   = "heater123";
-#define RGB_PIN     16       // onboard RGB LED
+#if HEATER_RGB_SHOW
+#define RGB_PIN     16       // classic ESP32 onboard RGB LED
 #define LED_MAX     160      // LED brightness cap 0-255 (0 = LED off)
-#define FW_VER      "2.3.2"
+#else
+#define LED_MAX     0        // ESP32-C5: GPIO27 is the RGB LED and a boot pin
+#endif
+#define FW_VER      "2.3.3"
 // ----------------------------------------
 
 // ---------------- ALERT TUNING ----------------
@@ -806,7 +817,11 @@ void ledTick(bool force = false) {
         in.armed   = acfg.mode != AM_MANUAL;
         ledToBytes(ledCompute(in, now), LED_MAX, r, g, b);
     }
+#if HEATER_RGB_SHOW
     if (r != ledR || g != ledG || b != ledB) { rgbLedWrite(RGB_PIN, r, g, b); ledR = r; ledG = g; ledB = b; }
+#else
+    (void)r; (void)g; (void)b;
+#endif
 }
 
 // ---------------- WEB ----------------
@@ -854,7 +869,7 @@ void handleStatus() {
         if (e.length()) { lg += jsonEsc(e); lg += "\\n"; }
     }
     String j; j.reserve(4000);
-    j += "{\"fw\":232,\"state\":\""; j += jsonEsc(S.state); j += "\"";
+    j += "{\"fw\":233,\"board\":\"" HEATER_BOARD_ID "\",\"state\":\""; j += jsonEsc(S.state); j += "\"";
     j += ",\"connection\":\""; j += NetworkConfig::connectionType(); j += '"';
     j += ",\"monitorOnly\":"; j += ControllerConfig::monitorOnly() ? "true" : "false";
     j += ",\"clockReady\":"; j += clockOk() ? "true" : "false";
@@ -1210,7 +1225,7 @@ void setup() {
     if (histFs && LittleFS.exists(HEATER_LOG_TEMP)) LittleFS.remove(HEATER_LOG_TEMP);
     diagBegin();
     if (!BlueWire::begin(pollPref, ControllerConfig::monitorOnly(), heaterLogLevel == HeaterLogLevel::Debug)) {
-        Serial.println("ERR could not initialize blue-wire bus on GPIO27");
+        Serial.printf("ERR could not initialize blue-wire bus on GPIO%d\n", BlueWire::DATA_PIN);
         addLog("ERR blue-wire bus initialization failed");
     }
     ledTick(true);
@@ -1225,7 +1240,11 @@ void setup() {
     room.begin();
 
     NetworkConfig::begin();
+#if HEATER_BOARD_ESP32C5
+    Serial.println("Bluetooth is not in the ESP32-C5 build.");
+#else
     if (!BleWeb::begin()) Serial.println("Bluetooth could not start.");
+#endif
     if (MDNS.begin(HOSTNAME)) Serial.println("mDNS: http://heater.local");
 
     ArduinoOTA.setHostname(HOSTNAME);

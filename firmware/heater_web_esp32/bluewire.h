@@ -1,9 +1,10 @@
 #pragma once
 
+#include "board_profile.h"
 #include <Arduino.h>
 
 namespace BlueWire {
-constexpr int DATA_PIN = 27;
+constexpr int DATA_PIN = kBluePin;
 
 enum class FrameDirection : uint8_t { DisplayRx, HeaterRx, ControllerTx };
 struct TraceFrame {

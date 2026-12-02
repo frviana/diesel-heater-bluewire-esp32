@@ -1,15 +1,16 @@
 #pragma once
-// Saved room-sensor choice. 0 is the DHT22 on GPIO32 (the default, so an
-// existing install keeps reading the sensor it already has). 1 is the
-// DS18B20 on GPIO33. The change applies on the next loop, and the previous
-// reading is dropped so it cannot drive the thermostat.
+// Saved room-sensor choice. 0 is the DHT22 (the default, so an existing
+// install keeps reading the sensor it already has). 1 is the DS18B20.
+// The pins come from the board profile. The change applies on the next
+// loop, and the previous reading is dropped so it cannot drive the thermostat.
+#include "board_profile.h"
 #include "dht22.h"
 #include "ds18b20.h"
 
 class RoomInput {
 public:
-    static constexpr uint8_t DHT_PIN = 32;
-    static constexpr uint8_t DS_PIN = 33;
+    static constexpr uint8_t DHT_PIN = kDhtPin;
+    static constexpr uint8_t DS_PIN = kDsPin;
 
     float tC = NAN, rh = NAN;
     uint32_t okMs = 0, reads = 0, fails = 0;
@@ -21,7 +22,11 @@ public:
     const char *name() const { return kind == 1 ? "ds18b20" : "dht22"; }
     uint8_t pin() const { return kind == 1 ? DS_PIN : DHT_PIN; }
     const char *label() const {
+#if HEATER_BOARD_ESP32C5
+        return kind == 1 ? "DS18B20 on GPIO10" : "DHT22 on GPIO6";
+#else
         return kind == 1 ? "DS18B20 on GPIO33" : "DHT22 on GPIO32";
+#endif
     }
 
     void begin() {
@@ -56,7 +61,9 @@ public:
                 start();
             }
         }
-        String data = String("{\"sensor\":\"") + name() + "\",\"pin\":" + pin() + "}";
+        String data = String("{\"sensor\":\"") + name() + "\",\"pin\":" + pin() +
+                      ",\"board\":\"" HEATER_BOARD_ID "\",\"dhtPin\":" + DHT_PIN +
+                      ",\"dsPin\":" + DS_PIN + "}";
         server.sendHeader("Cache-Control", "no-store");
         server.send(200, "application/json", data);
     }

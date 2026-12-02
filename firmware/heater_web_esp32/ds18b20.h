@@ -1,11 +1,16 @@
 #pragma once
-// DS18B20 on GPIO33. Power it from 3.3 V and fit 4.7 kΩ from DQ to 3.3 V.
-// Bit slots are in ds18b20.cpp so their IRAM literals stay in range.
+// DS18B20. Power it from 3.3 V and fit 4.7 kΩ from DQ to 3.3 V.
+// The pin comes from the board profile. Bit slots are in ds18b20.cpp so
+// their IRAM literals stay in range on the classic ESP32.
+#include "board_profile.h"
 #include "room_sample.h"
 #include <Arduino.h>
 
 namespace DsBus {
-constexpr uint8_t PIN = 33;
+constexpr uint8_t PIN = kDsPin;
+#if HEATER_BOARD_ESP32C5
+void prepare();
+#endif
 bool reset();
 void writeByte(uint8_t value);
 uint8_t readByte();
@@ -17,8 +22,11 @@ public:
     RoomSample sample;
 
     void begin(uint8_t pin) {
-        (void)pin; // The room-sensor setting always selects GPIO33.
+        (void)pin; // This driver always uses the board profile's DS18B20 pin.
         pinMode(DsBus::PIN, INPUT_PULLUP);
+#if HEATER_BOARD_ESP32C5
+        DsBus::prepare(); // Keep the pad an input so a released line can be read.
+#endif
         converting = false;
         started = true;
         nextMs = millis();

@@ -1,5 +1,15 @@
 #pragma once
 
+#include "board_profile.h"
+#if HEATER_BOARD_ESP32C5
+// NimBLE-Arduino 2.5.2 links on the ESP32-C5, but the image no longer fits the
+// 1600 KiB app slot. The classic build keeps Bluetooth. The C5 build uses Wi-Fi.
+#include "web_exchange.h"
+namespace BleWeb {
+inline bool begin() { return false; }
+inline void tick(void (*)(char *, BleReply &)) {}
+}
+#else
 #include <NimBLEDevice.h>
 #include <esp_random.h>
 #include <freertos/semphr.h>
@@ -186,3 +196,4 @@ static void tick(Handler handler) {
     xSemaphoreGive(mutex);
 }
 }
+#endif

@@ -123,8 +123,13 @@ void diagBegin() {
     if (esp_core_dump_image_check() == ESP_OK) {
         esp_core_dump_summary_t *s = (esp_core_dump_summary_t *)malloc(sizeof(esp_core_dump_summary_t));
         if (s && esp_core_dump_get_summary(s) == ESP_OK) {
+#if defined(CONFIG_IDF_TARGET_ESP32)
             char b[200]; int n = snprintf(b, sizeof b, " | crash in task '%s' at 0x%08lx, backtrace", s->exc_task, (unsigned long)s->exc_pc);
             for (uint32_t i = 0; i < s->exc_bt_info.depth && i < 8 && n < (int)sizeof b - 12; i++) n += snprintf(b + n, sizeof b - n, " 0x%08lx", (unsigned long)s->exc_bt_info.bt[i]);
+#else
+            char b[120];
+            snprintf(b, sizeof b, " | crash in task '%s' at 0x%08lx", s->exc_task, (unsigned long)s->exc_pc);
+#endif
             l += b;
         }
         free(s);

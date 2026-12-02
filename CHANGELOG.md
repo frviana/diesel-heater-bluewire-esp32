@@ -2,6 +2,13 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.3.3
+
+- The firmware build selects the board. There is no board picker in Settings. The classic ESP32 build keeps blue wire GPIO27, DHT22 GPIO32, DS18B20 GPIO33, and the RGB light show on GPIO16.
+- The ESP32-C5 build uses blue wire GPIO23, DHT22 GPIO6, and DS18B20 GPIO10. GPIO27 stays unused because it is the onboard RGB LED and a boot pin. GPIO13 and GPIO14 stay free for USB. The RGB light show is off on that board.
+- Settings names the board and the sensor pins that build uses. The room-sensor choice still selects DHT22 or DS18B20.
+- The ESP32-C5 build serves the web UI over Wi-Fi and the hotspot. Bluetooth stays on the classic ESP32 build. Adding it to the C5 image does not fit the 1600 KiB app slot.
+
 ## v2.3.2
 
 - Settings can choose the room sensor: a DHT22 on GPIO32 or a DS18B20 on GPIO33. The choice is saved and the selected pin is read on the next pass through the loop.

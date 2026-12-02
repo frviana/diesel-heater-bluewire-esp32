@@ -117,7 +117,8 @@ function build(){
   '<button id="saveController" class="c-btn">Save controller type</button></fieldset>'+
   '<p id="controllerResult" class="c-note" role="status"></p></form>'+
   '<form id="roomSensorSettings"><fieldset disabled><legend>Room sensor</legend>'+
-  '<label>Temperature sensor<select id="roomSensor"><option value="dht22">DHT22 on GPIO 32</option><option value="ds18b20">DS18B20 on GPIO 33</option></select></label>'+
+  '<p id="boardLine" class="c-note">Board</p>'+
+  '<label>Temperature sensor<select id="roomSensor"><option value="dht22">DHT22</option><option value="ds18b20">DS18B20</option></select></label>'+
   '<button id="saveRoomSensor" class="c-btn">Save room sensor</button></fieldset>'+
   '<p id="roomSensorResult" class="c-note" role="status"></p></form></section>';
  var a=$('alert');
