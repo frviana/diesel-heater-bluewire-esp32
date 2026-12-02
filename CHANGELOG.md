@@ -2,6 +2,15 @@
 
 Firmware versions refer to the ESP32 sketch. Releases through v1.9.5 used Nano bridge v1.2.
 
+## v2.4.0
+
+- **Outside weather** ([#16](https://github.com/frviana/diesel-heater-bluewire-esp32/issues/16)). Settings saves a location from the device or from a typed place or coordinates. On home Wi-Fi the ESP32 fetches the Open-Meteo outside temperature every 15 minutes. On the hotspot or Bluetooth the open dashboard fetches it through the phone. The header shows it to the right of the cog. A reading counts only while its observation is under 2 hours old.
+- Frost guard learns how fast the room cools with the heater off. It also learns how long a start takes to warm the room. With a current outside temperature it learns the shed's heat-loss factor.
+- Frost guard predicts how long the heater could stay off at the stop temperature before the room falls back to the start temperature. When that time is shorter than **Cold night if it restarts within**, frost guard idles at level 1 on the first cycle and does not stop and restart first. When the prediction grows, for example after sunrise, it stops. An outside temperature above the start temperature always means a stop.
+- Frost guard starts early by its learned warm-up time, capped at 1.5 °C, so the room does not drop past the start temperature while the heater lights.
+- Without weather or learned data, frost guard works as it did in v2.3.6. Learned values survive restarts.
+- `/api/status` adds `wx`, plus `auto.rest` and `auto.lag`.
+
 ## v2.3.6
 
 - The Link icon on the burner, LCD, and dash pages shows the connection as bars and a colour. Tap it to read the strength in dBm. Wi-Fi uses the controller's signal to the router, the hotspot uses the phone's signal to the controller, and Bluetooth uses that connection.

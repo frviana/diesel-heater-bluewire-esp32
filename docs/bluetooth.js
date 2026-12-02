@@ -5,7 +5,20 @@ const textDecoder = new TextDecoder();
 const pagePaths = new Set(['/', '/burner', '/lcd', '/dash', '/history', '/diag']);
 const apiPaths = new Set(['/api/status', '/api/history', '/api/hist', '/api/cmd', '/api/unit',
   '/api/theme', '/api/auto', '/api/keep', '/logs.txt']);
-const settingsPaths = new Set(['/api/network', '/api/network/scan', '/api/time', '/api/controller', '/api/room-sensor', '/api/heater-log/settings']);
+const settingsPaths = new Set(['/api/network', '/api/network/scan', '/api/time', '/api/controller', '/api/room-sensor', '/api/heater-log/settings', '/api/weather']);
+// Outside calls the sandboxed dashboard can't make itself: Open-Meteo and this page's geolocation.
+const outsideGet = /^https:\/\/(api|geocoding-api)\.open-meteo\.com\/v1\/(forecast|search)\?/;
+async function outside(path) {
+  if (path !== 'geolocation') {
+    const response = await fetch(path, {cache: 'no-store', referrerPolicy: 'no-referrer'});
+    return {status: response.status, body: await response.arrayBuffer()};
+  }
+  const p = await new Promise((resolve, reject) => navigator.geolocation
+    ? navigator.geolocation.getCurrentPosition(resolve, error => reject(new Error(error.message || 'Location unavailable')),
+      {timeout: 15000, maximumAge: 3600000})
+    : reject(new Error('This browser has no geolocation')));
+  return {status: 200, body: new TextEncoder().encode(JSON.stringify({lat: p.coords.latitude, lon: p.coords.longitude})).buffer};
+}
 
 export class BluetoothTransport {
   constructor(rx, status, data) {
@@ -221,6 +234,15 @@ function initialize() {
     if (message.type === 'navigate') { await show(message.path); return; }
     if (message.type === 'cancel') { navRequests.get(message.id)?.abort(); return; }
     if (message.type !== 'fetch' || typeof message.path !== 'string') return;
+    if (message.method === 'GET' && (message.path === 'geolocation' || outsideGet.test(message.path))) {
+      try {
+        const {status, body} = await outside(message.path);
+        if (message.token === token) event.source.postMessage({token, id: message.id, status, body}, '*', [body]);
+      } catch (error) {
+        if (message.token === token) event.source.postMessage({token, id: message.id, error: error.message}, '*');
+      }
+      return;
+    }
     const path = message.path.split('?')[0];
     const canRead = message.method === 'GET' && (apiPaths.has(path) || settingsPaths.has(path));
     const canWrite = message.method === 'POST' && settingsPaths.has(path) && message.path === path

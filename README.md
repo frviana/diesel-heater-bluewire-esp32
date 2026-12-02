@@ -4,7 +4,7 @@ Phone control and live status for a cheap Chinese diesel air heater - the kind w
 
 Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for building the original controller and documenting the blue-wire protocol. [Original project](https://github.com/valleyprn-stack/diesel-heater-bluewire-esp32).
 
-**Firmware v2.3.6.** The build selects the board. The classic ESP32 and the ESP32-C5 each get their own firmware, and that firmware fixes the pins. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the 3.3 V GPIO. The classic port has passed simulated bus tests and is running on a physical heater.
+**Firmware v2.4.0.** The build selects the board. The classic ESP32 and the ESP32-C5 each get their own firmware, and that firmware fixes the pins. A BSS138 bidirectional logic-level converter translates between the heater's 5 V blue-wire bus and the 3.3 V GPIO. The classic port has passed simulated bus tests and is running on a physical heater.
 
 ![The three page styles](docs/images/page_styles.png)
 
@@ -16,7 +16,7 @@ Thanks to JR ([valleyprn-stack](https://github.com/valleyprn-stack)) for buildin
 - **Stats**: this run, how long it took to light, run time today, total hours, number of starts. Saved through power cuts.
 - **Graph** of chamber temperature for the last hour.
 - **Alerts**: fault, flame-out (glow plug coming back on mid-run, or the chamber dropping fast), slow ignition, not warming up, low / high battery.
-- **Room sensor + auto modes**: choose a DHT22 or a DS18B20 in Settings. On the classic ESP32 those pins are GPIO32 and GPIO33. On the ESP32-C5 they are GPIO6 and GPIO10. *Thermostat* holds a room setpoint by finding the power level that holds it ("smooth hold" - eases down on the way up, then trims one level at a time, remembers the level that worked); *Frost guard* starts at a low temperature, runs low, shuts off. Guard rails on everything: minimum run and rest times, max starts per hour, cold-night idle, no starts without a room reading. Every rail has its own switch. Both sensors feed those modes the same way. The DS18B20 has no humidity reading.
+- **Room sensor + auto modes**: choose a DHT22 or a DS18B20 in Settings. On the classic ESP32 those pins are GPIO32 and GPIO33. On the ESP32-C5 they are GPIO6 and GPIO10. *Thermostat* holds a room setpoint by finding the power level that holds it ("smooth hold" - eases down on the way up, then trims one level at a time, remembers the level that worked); *Frost guard* starts at a low temperature, runs low, shuts off. It learns how fast the room cools and how long a start takes to warm it. It uses the outside temperature only when the reading is under 2 hours old. It then decides whether to idle at level 1 or stop. Guard rails on everything: minimum run and rest times, max starts per hour, cold-night idle, no starts without a room reading. Every rail has its own switch. Both sensors feed those modes the same way. The DS18B20 has no humidity reading.
 - **Chamber guard**: if the chamber sits under a floor (default 120 °C) while lit it adds a level, so a low burn doesn't coke the heater.
 - **Master shut-off**: room over 75 °F for a minute → heater off, in every mode. A long Manual run gets asked "keep it running?" and stops if nobody answers.
 - **History page**: 24 h / 7 d / 30 d / year - run time by level, starts, light-up times, room low/high, shut-offs and faults. Kept on the ESP32's flash through power cuts.
@@ -130,6 +130,7 @@ The header shows the connection for the current dashboard session (**Bluetooth**
 - **Network** scans nearby 2.4 GHz networks and lets you choose one, enter a password, or join an open network. It reports the connected SSID and signal strength in dBm. You can also rename the fallback hotspot and set a new password. Leave its password field blank to keep the saved password. Changing a network can disconnect the current session. Reconnect through the new network, the fallback hotspot, or Bluetooth.
 - **Date & Time** syncs from the phone when the ESP32 clock is unset, including on an offline hotspot or Bluetooth session. Use **Sync from phone** for a manual sync. **Use phone timezone** fills the timezone field for the next sync. The saved IANA timezone controls local-day history and follows the rules bundled with the firmware. NTP continues on home Wi-Fi. After a power loss, an offline ESP32 needs a fresh sync before it has valid wall-clock time.
 - **Controller type** selects the verified **Standard BlueWire** protocol or **Listen-only (unknown controller)**. Restart after changing the type. Listen-only keeps the data pin in input mode and allows observations from the LCD and heater without transmitting. A controller with different commands needs a verified protocol definition before the app can control it.
+- **Outside weather** saves a location for the [Open-Meteo](https://open-meteo.com/) outside temperature, which needs no account or key. **Use this device's location** works on the HTTPS Bluetooth page. Browsers block location on `http://heater.local`, so type a place, such as `Banff`, or coordinates, such as `51.18,-115.57`. On home Wi-Fi the ESP32 fetches the temperature every 15 minutes. On the hotspot or Bluetooth the open dashboard fetches it through the phone. The header shows it to the right of the cog while the reading is under 2 hours old.
 - **Room sensor** shows the board this firmware was built for and selects the **DHT22** or the **DS18B20**. The classic build reads GPIO 32 or GPIO 33. The ESP32-C5 build reads GPIO 6 or GPIO 10. The change is saved and used immediately. Power either sensor from 3.3 V, not through a level shifter. The DHT22 reports humidity. The DS18B20 reports temperature only, and the thermostat uses that temperature the same way.
 
 ### Download logs
@@ -175,9 +176,10 @@ The pages use a small JSON API you can use too:
 | `GET /api/auto?mode=manual\|thermo\|frost` | pick the mode; add any of `sp ease onBand offBand frostOn frostOff frostLvl minRun minOff coldRest mtMin thSmooth` to change a setting |
 | `GET /api/keep?...` | answer the "keep it running?" prompt |
 | `GET /api/hist?...` | history data behind `/history` |
+| `GET /api/weather`, `POST /api/weather` | Read the location and outside reading. POST `lat`, `lon`, `place` to save a location, `clear=1` to remove it, or `t` and `obs` (unix seconds) to send a reading. The ESP32 rejects observations older than 2 hours |
 | `GET /diag` | the black box log |
 
-On HTTP, network, clock, scan, controller, and room-sensor POST requests use the `X-Heater-Settings: 1` header and form-encoded fields. The paired Bluetooth dashboard sends the same settings over its existing connection.
+On HTTP, network, clock, scan, controller, room-sensor, and weather POST requests use the `X-Heater-Settings: 1` header and form-encoded fields. The paired Bluetooth dashboard sends the same settings over its existing connection.
 
 ## Light show
 
@@ -193,11 +195,13 @@ firmware/heater_web_esp32/     ESP32 blue-wire and web controller
     thermostat.h / safety.h / chamber_guard.h   auto modes, master shut-off, chamber floor
     heater_log.h                              event, telemetry and raw PWM trace storage
     clock_config.h / time_zones.h              clock sync and IANA timezone rules
+    weather.h                                   Open-Meteo outside temperature for the header and frost guard
     histlog.h / diag.h / dht22.h                history on LittleFS, black box, room sensor
     web_*.h                                     generated pages (don't edit - see web_src)
     led_show.h                                  the LED engine
 web_src/                       page sources - edit these, then run build_pages.py to regenerate web_*.h
 tools/bus_sim/                 PC simulation of the bus (display + heater + bridge) to check timing changes
+tools/*_test.cpp               host tests: g++ -std=c++17 -o t tools/frost_guard_test.cpp && ./t
 docs/                          protocol write-up and pictures
 ```
 
